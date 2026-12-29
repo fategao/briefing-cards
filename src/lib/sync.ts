@@ -1,5 +1,6 @@
 import { decodeUtf8Base64 } from './gitee';
 import type {
+  CardTab,
   FeedDocument,
   GiteeConfig,
   MergedCard,
@@ -77,6 +78,16 @@ export function sortCards(cards: MergedCard[]): MergedCard[] {
     }
     return a.order - b.order;
   });
+}
+
+export function filterCardsByTab(cards: MergedCard[], tab: CardTab): MergedCard[] {
+  if (tab === 'required') {
+    return cards.filter((c) => c.section === 'required' && !c.done);
+  }
+  if (tab === 'optional') {
+    return cards.filter((c) => c.section === 'optional' && !c.done);
+  }
+  return cards.filter((c) => c.done || c.section === 'expired');
 }
 
 function toShanghaiDayNumber(ms: number): number {

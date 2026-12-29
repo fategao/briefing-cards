@@ -1,0 +1,111 @@
+import type { FeedDocument } from '../types';
+
+/**
+ * Strictly synthetic placeholder cards for local UI preview (`?demo=1`).
+ * Contains zero personal, school, or real QQ group information.
+ */
+export const DEMO_FEED: FeedDocument = {
+  schema_version: 1,
+  generated_at: '2026-12-29T09:05:00+08:00',
+  briefing_updated_text: '2026-12-29 09:02',
+  briefing_meta: {
+    source_groups: '示例通知群 A、课程群 B',
+    sync_summary: '演示模式 · 本地合成数据',
+  },
+  warnings: [
+    {
+      title: '重点节点提醒（演示数据）',
+      items: [
+        '高优先级事项 ①：今晚 18:00 线上平台操作说明会，需提前完成账号激活。',
+        '高优先级事项 ②：实践学分材料清单已公布，请提前准备证明材料。',
+      ],
+    },
+  ],
+  cards: [
+    {
+      id: 'demo0001',
+      title: '完成实习管理平台账号认证并预约今晚线上培训',
+      section: 'required',
+      done: false,
+      state_updated_at: '2026-12-29T01:05:00Z',
+      high_risk: true,
+      risk_tags: ['毕设与实习'],
+      deadline_text: '2026-12-29（今天）18:00 线上直播',
+      deadline_iso: '2026-12-29T18:00:00+08:00',
+      points: [
+        '先在平台端完成实名与学籍绑定，否则无法记录参与数据。',
+        '绑定成功后进入宣讲会栏目点击预约按钮。',
+        '后续实习期间需要按周提交过程日志与总结报告。',
+      ],
+      links: [
+        { label: '查看操作指南（示例）', url: 'https://example.com/guide' },
+        { label: '会议预约入口（示例）', url: 'https://example.com/meeting' },
+      ],
+      source: '示例通知群 A · 班委 · 12-28 14:00',
+      order: 1,
+    },
+    {
+      id: 'demo0002',
+      title: '梳理创新实践学分认定证明并填写疑问登记表',
+      section: 'required',
+      done: false,
+      state_updated_at: '2026-12-29T01:05:00Z',
+      high_risk: true,
+      risk_tags: ['科研训练'],
+      deadline_text: '待具体提交截止日通知（先整理材料）',
+      deadline_iso: null,
+      points: [
+        '提前汇总已获竞赛证书、结项报告或专利授权文件。',
+        '对认定档位有疑问可先在共享在线表格登记咨询。',
+      ],
+      links: [{ label: '疑问登记在线表格（示例）', url: 'https://example.com/form' }],
+      source: '示例通知群 A · 教务通知 · 12-28 10:50',
+      order: 2,
+    },
+    {
+      id: 'demo0003',
+      title: '参加《自然语言处理》课程期末考试',
+      section: 'required',
+      done: false,
+      state_updated_at: '2026-12-29T01:05:00Z',
+      high_risk: false,
+      risk_tags: [],
+      deadline_text: '2027-01-11 14:30-16:30 · 教学楼 415',
+      deadline_iso: '2027-01-11T14:30:00+08:00',
+      points: ['携带有效证件提前 15 分钟到达考场。'],
+      links: [],
+      source: '示例课程群 B · 任课教师 · 12-28 11:20',
+      order: 3,
+    },
+    {
+      id: 'demo0004',
+      title: '关注暑期国际交流项目宣讲报名',
+      section: 'optional',
+      done: false,
+      state_updated_at: '2026-12-29T01:05:00Z',
+      high_risk: false,
+      risk_tags: [],
+      deadline_text: '2026-12-30 09:00 前进群了解',
+      deadline_iso: '2026-12-30T09:00:00+08:00',
+      points: ['有对应语言基础的同学可自愿报名。'],
+      links: [{ label: '项目简章（示例）', url: 'https://example.com/program' }],
+      source: '示例通知群 A · 转发 · 12-28 16:40',
+      order: 4,
+    },
+    {
+      id: 'demo0005',
+      title: '完成本学期在线课程教学评教',
+      section: 'required',
+      done: true,
+      state_updated_at: '2026-12-25T10:00:00Z',
+      high_risk: false,
+      risk_tags: [],
+      deadline_text: '2026-12-25 截止',
+      deadline_iso: '2026-12-25',
+      points: ['已完成全部课程评价并点击最终提交。'],
+      links: [],
+      source: '示例通知群 A · 12-22 18:00',
+      order: 5,
+    },
+  ],
+};

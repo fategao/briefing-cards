@@ -7,6 +7,7 @@ import {
 } from './gitee';
 import {
   CheckSyncQueue,
+  filterCardsByTab,
   formatDeadlineBadge,
   mergeCardsWithChecks,
   parseSetupHash,
@@ -241,5 +242,22 @@ describe('CheckSyncQueue debounce, 409 sha retry, and offline resilience', () =>
     expect(queue.getPending()).toEqual({
       x: { done: true, updated_at: '2026-12-29T06:00:00Z' },
     });
+  });
+});
+
+describe('filterCardsByTab', () => {
+  it('separates required open, optional open, and done/expired cards cleanly', () => {
+    const sample = [
+      { id: 'r1', section: 'required', done: false },
+      { id: 'r2', section: 'required', done: true },
+      { id: 'o1', section: 'optional', done: false },
+      { id: 'o2', section: 'optional', done: true },
+      { id: 'e1', section: 'expired', done: false },
+      { id: 'e2', section: 'expired', done: true },
+    ] as unknown as import('../types').MergedCard[];
+
+    expect(filterCardsByTab(sample, 'required').map((c) => c.id)).toEqual(['r1']);
+    expect(filterCardsByTab(sample, 'optional').map((c) => c.id)).toEqual(['o1']);
+    expect(filterCardsByTab(sample, 'done').map((c) => c.id)).toEqual(['r2', 'o2', 'e1', 'e2']);
   });
 });
