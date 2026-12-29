@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BriefingWarning } from '../types';
+import { AlertIcon, ChevronDownIcon } from './Icons';
 
 interface WarningBannerProps {
   warnings: BriefingWarning[];
@@ -11,7 +12,7 @@ export function WarningBanner({ warnings }: WarningBannerProps) {
   if (!warnings.length) return null;
 
   const totalItems = warnings.reduce((sum, w) => sum + w.items.length, 0);
-  const firstTitle = warnings[0]?.title || '毕业高危提醒';
+  const firstTitle = warnings[0]?.title || '重点节点提醒';
 
   return (
     <section className={`warning-banner ${expanded ? 'is-open' : ''}`}>
@@ -21,15 +22,15 @@ export function WarningBanner({ warnings }: WarningBannerProps) {
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
       >
-        <span className="warning-dot" aria-hidden="true" />
+        <span className="warning-icon-wrap" aria-hidden="true">
+          <AlertIcon width={15} height={15} />
+        </span>
         <span className="warning-summary">
           <strong>高危提醒</strong>
           <span className="warning-count">{totalItems > 0 ? `${totalItems} 条` : '查看'}</span>
           <span className="warning-preview">{firstTitle}</span>
         </span>
-        <span className="warning-chevron" aria-hidden="true">
-          {expanded ? '▴' : '▾'}
-        </span>
+        <ChevronDownIcon className={`warning-chevron ${expanded ? 'is-rotated' : ''}`} width={16} height={16} />
       </button>
 
       {expanded && (

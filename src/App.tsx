@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CardDeck } from './components/CardDeck';
 import { CardList } from './components/CardList';
+import { DeckIcon, ListIcon, RefreshIcon, SettingsIcon } from './components/Icons';
 import { SetupView } from './components/SetupView';
 import { WarningBanner } from './components/WarningBanner';
 import { DEMO_FEED } from './lib/demoData';
@@ -274,7 +275,7 @@ export function App() {
       <header className="top-bar">
         <div className="top-title-group">
           <h1 className="app-title">近期待办</h1>
-          <span className="sync-time">
+          <span className="sync-pill">
             {demo ? '演示模式' : loading ? '刷新中…' : `${updatedShort} 更新`}
           </span>
         </div>
@@ -285,7 +286,7 @@ export function App() {
               type="button"
               className="pending-chip"
               onClick={() => void refreshFromRemote()}
-              title="点击立即补传勾选"
+              title="点击补传勾选"
             >
               待同步 {pendingCount}
             </button>
@@ -298,7 +299,7 @@ export function App() {
             aria-label="刷新最新卡片"
             title="刷新"
           >
-            <span className={loading ? 'spin' : ''}>↻</span>
+            <RefreshIcon className={loading ? 'spin' : ''} width={17} height={17} />
           </button>
           {!demo && (
             <button
@@ -308,7 +309,7 @@ export function App() {
               aria-label="设置数据源"
               title="设置"
             >
-              ⚙
+              <SettingsIcon width={17} height={17} />
             </button>
           )}
         </div>
@@ -363,7 +364,8 @@ export function App() {
           aria-label={viewMode === 'deck' ? '切换为清单模式' : '切换为翻卡模式'}
           title={viewMode === 'deck' ? '清单视图' : '翻卡视图'}
         >
-          {viewMode === 'deck' ? '清单' : '翻卡'}
+          {viewMode === 'deck' ? <ListIcon /> : <DeckIcon />}
+          <span>{viewMode === 'deck' ? '清单' : '翻卡'}</span>
         </button>
       </div>
 

@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { formatDeadlineBadge } from '../lib/sync';
 import type { CardTab, MergedCard } from '../types';
+import {
+  CalendarIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  RestoreIcon,
+  SparkleDoneIcon,
+} from './Icons';
 
 interface CardDeckProps {
   cards: MergedCard[];
@@ -25,13 +34,13 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
     return (
       <section className="empty-state">
         <div className="empty-icon" aria-hidden="true">
-          ✓
+          <SparkleDoneIcon />
         </div>
-        <h2>{tab === 'required' ? '近期必做已清空' : tab === 'optional' ? '暂无可选关注事项' : '还没有已完成记录'}</h2>
+        <h2>{tab === 'required' ? '近期必做已清空' : tab === 'optional' ? '暂无可选关注' : '暂无已完成记录'}</h2>
         <p>
           {tab === 'required'
-            ? '当前没有待处理的近期必做事项，定时简报更新后会自动推送到这里。'
-            : '切换上方分组或点击右上角刷新可查看最新状态。'}
+            ? '当前没有待办事项，新简报会自动同步到这里。'
+            : '切换上方分组或点右上角刷新查看最新状态。'}
         </p>
       </section>
     );
@@ -88,14 +97,15 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
   return (
     <section className="deck-stage">
       <div className="deck-stack">
-        {cards.length > 1 && <div className="deck-backdrop" aria-hidden="true" />}
+        {cards.length > 2 && <div className="deck-backdrop deck-backdrop-2" aria-hidden="true" />}
+        {cards.length > 1 && <div className="deck-backdrop deck-backdrop-1" aria-hidden="true" />}
 
         <article
           key={card.id}
           className={`todo-card ${card.high_risk ? 'is-high-risk' : ''} ${card.done ? 'is-done' : ''}`}
           style={{
             transform: dragX !== 0 ? `translate3d(${dragX}px, 0, 0) rotate(${dragX * 0.015}deg)` : undefined,
-            transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: isDragging ? 'none' : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
@@ -104,7 +114,8 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
           <div className="card-header-tags">
             {card.high_risk && (
               <span className="pill pill-risk">
-                ● {card.risk_tags[0] ? `${card.risk_tags[0]}高危` : '毕业高危'}
+                <span className="pill-dot" aria-hidden="true" />
+                {card.risk_tags[0] ? `${card.risk_tags[0]}高危` : '毕业高危'}
               </span>
             )}
             {card.section === 'optional' && <span className="pill pill-optional">可选关注</span>}
@@ -117,7 +128,9 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
 
           {card.deadline_text && (
             <div className="card-deadline-row">
-              <span className="meta-label">节点</span>
+              <span className="meta-icon" aria-hidden="true">
+                <CalendarIcon />
+              </span>
               <span className="meta-value">{card.deadline_text}</span>
             </div>
           )}
@@ -140,22 +153,32 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
                   rel="noopener noreferrer"
                   className="link-chip"
                 >
-                  <span>↗</span>
+                  <ExternalLinkIcon />
                   <span>{lk.label}</span>
                 </a>
               ))}
             </div>
           )}
 
-          {card.source && <div className="card-source">{card.source}</div>}
+          <div className="card-footer-area">
+            {card.source && <div className="card-source">{card.source}</div>}
 
-          <div className="card-footer">
             <button
               type="button"
               className={card.done ? 'btn-restore' : 'btn-complete'}
               onClick={() => onToggleDone(card)}
             >
-              {card.done ? '↺ 恢复为未完成' : '✓ 标记已完成'}
+              {card.done ? (
+                <>
+                  <RestoreIcon width={17} height={17} />
+                  <span>恢复为未完成</span>
+                </>
+              ) : (
+                <>
+                  <CheckIcon width={18} height={18} />
+                  <span>标记已完成</span>
+                </>
+              )}
             </button>
           </div>
         </article>
@@ -169,7 +192,7 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
           disabled={safeIndex === 0}
           aria-label="上一张"
         >
-          ◀
+          <ChevronLeftIcon width={20} height={20} />
         </button>
 
         <div className="nav-progress">
@@ -192,7 +215,7 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
           disabled={safeIndex >= cards.length - 1}
           aria-label="下一张"
         >
-          ▶
+          <ChevronRightIcon width={20} height={20} />
         </button>
       </nav>
     </section>

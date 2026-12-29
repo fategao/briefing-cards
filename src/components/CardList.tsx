@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatDeadlineBadge } from '../lib/sync';
 import type { CardTab, MergedCard } from '../types';
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ExternalLinkIcon, SparkleDoneIcon } from './Icons';
 
 interface CardListProps {
   cards: MergedCard[];
@@ -15,9 +16,9 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
     return (
       <section className="empty-state">
         <div className="empty-icon" aria-hidden="true">
-          ✓
+          <SparkleDoneIcon />
         </div>
-        <h2>{tab === 'required' ? '近期必做已清空' : tab === 'optional' ? '暂无可选关注事项' : '还没有已完成记录'}</h2>
+        <h2>{tab === 'required' ? '近期必做已清空' : tab === 'optional' ? '暂无可选关注' : '暂无已完成记录'}</h2>
         <p>当前分组没有待处理卡片。</p>
       </section>
     );
@@ -46,7 +47,7 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                 onClick={() => onToggleDone(card)}
                 aria-label={card.done ? `恢复未完成：${card.title}` : `标记已完成：${card.title}`}
               >
-                {card.done ? '✓' : ''}
+                {card.done && <CheckIcon width={14} height={14} strokeWidth={2.8} />}
               </button>
 
               <div
@@ -64,6 +65,7 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                 <div className="list-card-tags">
                   {card.high_risk && (
                     <span className="pill pill-risk">
+                      <span className="pill-dot" aria-hidden="true" />
                       {card.risk_tags[0] ? `${card.risk_tags[0]}高危` : '高危'}
                     </span>
                   )}
@@ -73,13 +75,26 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                 <h3 className="list-card-title">{card.title}</h3>
                 {!expanded && card.points[0] && <p className="list-card-preview">{card.points[0]}</p>}
               </div>
+
+              {hasDetails && (
+                <button
+                  type="button"
+                  className="list-expand-btn"
+                  onClick={() => toggleExpand(card.id)}
+                  aria-label={expanded ? '收起详情' : '展开详情'}
+                >
+                  <ChevronDownIcon className={`list-chevron ${expanded ? 'is-rotated' : ''}`} width={16} height={16} />
+                </button>
+              )}
             </div>
 
             {expanded && (
               <div className="list-card-details">
                 {card.deadline_text && (
                   <div className="card-deadline-row">
-                    <span className="meta-label">节点</span>
+                    <span className="meta-icon" aria-hidden="true">
+                      <CalendarIcon />
+                    </span>
                     <span className="meta-value">{card.deadline_text}</span>
                   </div>
                 )}
@@ -100,7 +115,7 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                         rel="noopener noreferrer"
                         className="link-chip"
                       >
-                        <span>↗</span>
+                        <ExternalLinkIcon />
                         <span>{lk.label}</span>
                       </a>
                     ))}
