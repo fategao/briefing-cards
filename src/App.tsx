@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { CardDeck } from './components/CardDeck';
 import { CardList } from './components/CardList';
 import { DeckIcon, ListIcon, RefreshIcon, SettingsIcon } from './components/Icons';
@@ -78,7 +86,18 @@ function loadInitialConfig(): GiteeConfig | null {
   return saved && saved.token ? saved : null;
 }
 
+function triggerHaptic(): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(8);
+    }
+  } catch {
+    // Ignore unsupported vibration API.
+  }
+}
+
 interface ToastState {
+  key: number;
   cardId: string;
   previousDone: boolean;
   message: string;
@@ -107,18 +126,57 @@ export function App() {
   const [syncError, setSyncError] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
 
+  const [indicator, setIndicator] = useState<{ x: number; w: number; ready: boolean }>({
+    x: 3,
+    w: 0,
+    ready: false,
+  });
+
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastSeqRef = useRef<number>(0);
   const lastRefreshRef = useRef<number>(0);
   const activeIdsRef = useRef<Set<string>>(new Set());
+  const tabGroupRef = useRef<HTMLDivElement | null>(null);
+  const tabBtnRefs = useRef<Partial<Record<CardTab, HTMLButtonElement | null>>>({});
 
   const allCards = useMemo(() => {
     if (!feed) return [];
     return sortCards(mergeCardsWithChecks(feed, phoneChecks, pending));
   }, [feed, phoneChecks, pending]);
 
+  const requiredCards = useMemo(() => filterCardsByTab(allCards, 'required'), [allCards]);
+  const optionalCards = useMemo(() => filterCardsByTab(allCards, 'optional'), [allCards]);
+  const doneCards = useMemo(() => filterCardsByTab(allCards, 'done'), [allCards]);
+
   useEffect(() => {
     activeIdsRef.current = new Set((feed?.cards ?? []).map((c) => c.id));
   }, [feed]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showSetup = !demo && (!config || showSettings);
+
+  useLayoutEffect(() => {
+    if (showSetup) return;
+    const measure = () => {
+      const group = tabGroupRef.current;
+      const btn = tabBtnRefs.current[tab];
+      if (!group || !btn) return;
+      const x = btn.offsetLeft;
+      const w = btn.offsetWidth;
+      setIndicator((prev) => (prev.x === x && prev.w === w && prev.ready ? prev : { x, w, ready: true }));
+    };
+    measure();
+    const group = tabGroupRef.current;
+    if (!group || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [tab, requiredCards.length, optionalCards.length, doneCards.length, showSetup]);
 
   const queue = useMemo(() => {
     if (demo || !config) return null;
@@ -201,6 +259,7 @@ export function App() {
     (card: MergedCard) => {
       const nextDone = !card.done;
       const ts = new Date().toISOString();
+      triggerHaptic();
 
       if (demo) {
         setPending((prev) => ({
@@ -212,7 +271,9 @@ export function App() {
       }
 
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastSeqRef.current += 1;
       setToast({
+        key: toastSeqRef.current,
         cardId: card.id,
         previousDone: card.done,
         message: nextDone ? '已标记完成' : '已恢复为未完成',
@@ -227,6 +288,7 @@ export function App() {
   const handleUndo = useCallback(() => {
     if (!toast) return;
     const ts = new Date().toISOString();
+    triggerHaptic();
     if (demo) {
       setPending((prev) => ({
         ...prev,
@@ -245,7 +307,7 @@ export function App() {
     writeStorage(STORAGE_KEYS.viewMode, next);
   };
 
-  if (!demo && (!config || showSettings)) {
+  if (showSetup) {
     return (
       <SetupView
         initialConfig={config}
@@ -259,9 +321,6 @@ export function App() {
     );
   }
 
-  const requiredCards = filterCardsByTab(allCards, 'required');
-  const optionalCards = filterCardsByTab(allCards, 'optional');
-  const doneCards = filterCardsByTab(allCards, 'done');
   const visibleCards = tab === 'required' ? requiredCards : tab === 'optional' ? optionalCards : doneCards;
   const pendingCount = Object.keys(pending).length;
   const updatedShort = feed?.briefing_updated_text
@@ -270,14 +329,23 @@ export function App() {
       ? '同步中…'
       : '尚未同步';
 
+  const statusText = demo
+    ? `${updatedShort} · 演示数据`
+    : loading
+      ? '刷新中…'
+      : `${updatedShort} 更新`;
+
+  const indicatorStyle = {
+    '--indicator-x': `${indicator.x}px`,
+    '--indicator-w': `${indicator.w}px`,
+  } as CSSProperties;
+
   return (
     <div className="app-shell">
       <header className="top-bar">
         <div className="top-title-group">
           <h1 className="app-title">近期待办</h1>
-          <span className="sync-pill">
-            {demo ? '演示模式' : loading ? '刷新中…' : `${updatedShort} 更新`}
-          </span>
+          <span className="sync-meta">{statusText}</span>
         </div>
 
         <div className="top-actions">
@@ -286,7 +354,7 @@ export function App() {
               type="button"
               className="pending-chip"
               onClick={() => void refreshFromRemote()}
-              title="点击补传勾选"
+              title="补传勾选"
             >
               待同步 {pendingCount}
             </button>
@@ -299,7 +367,7 @@ export function App() {
             aria-label="刷新最新卡片"
             title="刷新"
           >
-            <RefreshIcon className={loading ? 'spin' : ''} width={17} height={17} />
+            <RefreshIcon className={loading ? 'spin' : ''} />
           </button>
           {!demo && (
             <button
@@ -309,7 +377,7 @@ export function App() {
               aria-label="设置数据源"
               title="设置"
             >
-              <SettingsIcon width={17} height={17} />
+              <SettingsIcon />
             </button>
           )}
         </div>
@@ -327,8 +395,16 @@ export function App() {
       <WarningBanner warnings={feed?.warnings ?? []} />
 
       <div className="toolbar">
-        <div className="tab-group" role="tablist" aria-label="待办分类">
+        <div className="tab-group" role="tablist" aria-label="待办分类" ref={tabGroupRef}>
+          <span
+            className={`tab-indicator ${indicator.ready ? 'is-ready' : ''}`}
+            style={indicatorStyle}
+            aria-hidden="true"
+          />
           <button
+            ref={(el) => {
+              tabBtnRefs.current.required = el;
+            }}
             type="button"
             role="tab"
             aria-selected={tab === 'required'}
@@ -338,6 +414,9 @@ export function App() {
             近期必做 <span className="tab-num">{requiredCards.length}</span>
           </button>
           <button
+            ref={(el) => {
+              tabBtnRefs.current.optional = el;
+            }}
             type="button"
             role="tab"
             aria-selected={tab === 'optional'}
@@ -347,6 +426,9 @@ export function App() {
             可选 <span className="tab-num">{optionalCards.length}</span>
           </button>
           <button
+            ref={(el) => {
+              tabBtnRefs.current.done = el;
+            }}
             type="button"
             role="tab"
             aria-selected={tab === 'done'}
@@ -370,19 +452,22 @@ export function App() {
       </div>
 
       <main className="main-stage">
-        {viewMode === 'deck' ? (
-          <CardDeck cards={visibleCards} tab={tab} onToggleDone={handleToggleDone} />
-        ) : (
-          <CardList cards={visibleCards} tab={tab} onToggleDone={handleToggleDone} />
-        )}
+        <div key={viewMode} className="view-transition">
+          {viewMode === 'deck' ? (
+            <CardDeck cards={visibleCards} tab={tab} onToggleDone={handleToggleDone} />
+          ) : (
+            <CardList cards={visibleCards} tab={tab} onToggleDone={handleToggleDone} />
+          )}
+        </div>
       </main>
 
       {toast && (
-        <div className="toast" role="status" aria-live="polite">
+        <div key={toast.key} className="toast" role="status" aria-live="polite">
           <span>{toast.message}</span>
           <button type="button" className="toast-undo" onClick={handleUndo}>
             撤销
           </button>
+          <span className="toast-progress" aria-hidden="true" />
         </div>
       )}
     </div>

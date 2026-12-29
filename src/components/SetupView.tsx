@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { testGiteeConnection } from '../lib/gitee';
 import { parseSetupHash } from '../lib/sync';
 import type { GiteeConfig } from '../types';
-import { AppLogoMark } from './Icons';
+import { SetupBrandMark } from './Icons';
 
 interface SetupViewProps {
   initialConfig: Partial<GiteeConfig> | null;
@@ -62,13 +62,13 @@ export function SetupView({ initialConfig, onSave, onCancel }: SetupViewProps) {
   return (
     <main className="setup-shell">
       <section className="setup-card">
-        <div className="setup-head">
-          <AppLogoMark size={48} />
-          <div>
+        <header className="setup-head">
+          <SetupBrandMark />
+          <div className="setup-title-wrap">
             <h1 className="setup-title">连接私有数据源</h1>
             <p className="setup-subtitle">近期待办 · 仅保存在本机浏览器</p>
           </div>
-        </div>
+        </header>
 
         <form className="setup-form" onSubmit={handleSubmit}>
           <label className="field">
@@ -81,16 +81,22 @@ export function SetupView({ initialConfig, onSave, onCancel }: SetupViewProps) {
             />
           </label>
 
-          <div className="field-row">
-            <label className="field">
-              <span>Gitee 用户名</span>
-              <input value={owner} onChange={(e) => setOwner(e.target.value)} required />
-            </label>
-            <label className="field">
-              <span>私有仓库</span>
-              <input value={repo} onChange={(e) => setRepo(e.target.value)} required />
-            </label>
-          </div>
+          <div className="setup-divider" aria-hidden="true" />
+
+          <label className="field">
+            <span>Gitee 用户名</span>
+            <input
+              autoComplete="username"
+              value={owner}
+              onChange={(e) => setOwner(e.target.value)}
+              required
+            />
+          </label>
+
+          <label className="field">
+            <span>私有仓库</span>
+            <input value={repo} onChange={(e) => setRepo(e.target.value)} required />
+          </label>
 
           <label className="field">
             <span>数据分支</span>
