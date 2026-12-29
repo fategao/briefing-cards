@@ -121,9 +121,28 @@ export async function testGiteeConnection(
   cfg: GiteeConfig,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<{ ok: boolean; error?: string }> {
+  const url = `https://gitee.com/api/v5/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/branches/${encodeURIComponent(cfg.branch)}?_t=${Date.now()}`;
   try {
-    await fetchGiteeJson(cfg, 'feed.json', fetchImpl);
-    return { ok: true };
+    const resp = await fetchImpl(url, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+      },
+    });
+    if (resp.ok) {
+      return { ok: true };
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      return { ok: false, error: `令牌无效或权限不足 (HTTP ${resp.status})，请确认已勾选 projects 权限。` };
+    }
+    if (resp.status === 404) {
+      return {
+        ok: false,
+        error: `未找到仓库或分支 ${cfg.branch} (HTTP 404)，请确认仓库路径正确且电脑端已初始化分支。`,
+      };
+    }
+    return { ok: false, error: `Gitee 连接失败 (HTTP ${resp.status})` };
   } catch (err) {
     return {
       ok: false,

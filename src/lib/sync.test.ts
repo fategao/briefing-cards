@@ -3,6 +3,7 @@ import {
   decodeUtf8Base64,
   encodeUtf8Base64,
   fetchGiteeJson,
+  testGiteeConnection,
   writeGiteeJson,
 } from './gitee';
 import {
@@ -259,5 +260,21 @@ describe('filterCardsByTab', () => {
     expect(filterCardsByTab(sample, 'required').map((c) => c.id)).toEqual(['r1']);
     expect(filterCardsByTab(sample, 'optional').map((c) => c.id)).toEqual(['o1']);
     expect(filterCardsByTab(sample, 'done').map((c) => c.id)).toEqual(['r2', 'o2', 'e1', 'e2']);
+  });
+});
+
+describe('testGiteeConnection', () => {
+  it('rejects 404 missing repo/branch and 401 bad token instead of treating 404 as ok', async () => {
+    const fetch404 = vi.fn(async () => new Response('Not Found', { status: 404 }));
+    const res404 = await testGiteeConnection(CFG, fetch404 as unknown as typeof fetch);
+    expect(res404.ok).toBe(false);
+    expect(res404.error).toContain('404');
+
+    const fetch200 = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain('/branches/cards-data');
+      return new Response(JSON.stringify({ name: 'cards-data' }), { status: 200 });
+    });
+    const res200 = await testGiteeConnection(CFG, fetch200 as unknown as typeof fetch);
+    expect(res200.ok).toBe(true);
   });
 });
