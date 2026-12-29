@@ -6,4 +6,5 @@ dist/
 .env.*
 cards_config.json
 cards_sync_state.json
+.privacy-local.json
 .superpowers/

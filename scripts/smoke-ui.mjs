@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+/**
+ * Reusable mobile UI smoke test (390x844) against built dist/.
+ * Prefers local Edge on Windows (`channel: 'msedge'`).
+ *
+ * Usage:
+ *   node scripts/smoke-ui.mjs
+ *   node scripts/smoke-ui.mjs --screenshot-dir <dir>
+ */
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST_DIR = path.join(ROOT, 'dist');
+const require = createRequire(import.meta.url);
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+  '.json': 'application/json; charset=utf-8',
+};
+
+function loadPlaywright() {
+  const candidates = [
+    'playwright',
+    process.env.PLAYWRIGHT_PATH || '',
+    process.platform === 'win32' ? 'D:/task/Big data analytics exp/node_modules/playwright' : '',
+  ].filter(Boolean);
+
+  for (const mod of candidates) {
+    try {
+      return require(mod);
+    } catch {
+      // Try next candidate
+    }
+  }
+  throw new Error(
+    'Playwright not found. Install playwright or set PLAYWRIGHT_PATH to an existing playwright package directory.',
+  );
+}
+
+function parseScreenshotDir() {
+  const idx = process.argv.indexOf('--screenshot-dir');
+  if (idx >= 0 && process.argv[idx + 1]) {
+    return path.resolve(process.argv[idx + 1]);
+  }
+  return null;
+}
+
+function startStaticServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const cleanUrl = (req.url || '/').split('?')[0];
+      const relPath = cleanUrl === '/' ? 'index.html' : cleanUrl.replace(/^\/+/, '');
+      const fullPath = path.join(DIST_DIR, relPath);
+      if (!fullPath.startsWith(DIST_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fullPath)] || 'application/octet-stream' });
+      fs.createReadStream(fullPath).pipe(res);
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, port: addr.port });
+    });
+  });
+}
+
+function assert(cond, message) {
+  if (!cond) {
+    throw new Error(`SMOKE_ASSERT_FAILED: ${message}`);
+  }
+}
+
+async function main() {
+  if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+    throw new Error('dist/index.html not found. Run `npm run build` first.');
+  }
+
+  const screenshotDir = parseScreenshotDir();
+  if (screenshotDir) {
+    fs.mkdirSync(screenshotDir, { recursive: true });
+  }
+
+  const { chromium } = loadPlaywright();
+  const { server, port } = await startStaticServer();
+  let browser;
+
+  try {
+    const launchOpts = process.platform === 'win32' ? { headless: true, channel: 'msedge' } : { headless: true };
+    browser = await chromium.launch(launchOpts);
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+
+    const errors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+    page.on('pageerror', (err) => {
+      errors.push(`pageerror: ${String(err)}`);
+    });
+
+    // 1. Demo Deck mode
+    await page.goto(`http://127.0.0.1:${port}/?demo=1`, { waitUntil: 'networkidle' });
+    const hOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert(!hOverflow, 'horizontal overflow detected at 390x844');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_deck.png') });
+    }
+
+    // Warning banner toggle
+    await page.click('.warning-trigger');
+    assert(await page.isVisible('.warning-body'), 'warning banner did not expand');
+    await page.click('.warning-trigger');
+
+    // Card navigation
+    await page.click('button[aria-label="下一张"]');
+    const counterText = (await page.textContent('.nav-counter')).trim();
+    assert(counterText === '第 2 / 3 张', `unexpected counter text: ${counterText}`);
+
+    // Complete -> toast -> undo
+    await page.click('.btn-complete');
+    assert(await page.isVisible('.toast'), 'undo toast did not appear');
+    const countAfterCheck = (await page.textContent('.tab-btn.is-active .tab-num')).trim();
+    assert(countAfterCheck === '2', `expected 2 open required cards after check, got ${countAfterCheck}`);
+    await page.click('.toast-undo');
+    const countAfterUndo = (await page.textContent('.tab-btn.is-active .tab-num')).trim();
+    assert(countAfterUndo === '3', `expected 3 open required cards after undo, got ${countAfterUndo}`);
+
+    // 2. Switch to List view
+    await page.click('.mode-toggle');
+    const listCards = await page.locator('.list-card').count();
+    assert(listCards === 3, `expected 3 list cards, got ${listCards}`);
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_list.png') });
+    }
+
+    // 3. Default first-run Setup view
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+    assert(await page.isVisible('.setup-card'), 'setup card not visible on fresh launch');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_setup.png') });
+    }
+
+    assert(errors.length === 0, `browser errors detected:\n${errors.join('\n')}`);
+    console.log(
+      JSON.stringify({
+        status: 'SMOKE_UI_OK',
+        viewport: '390x844',
+        hOverflow,
+        counterText,
+        countAfterCheck,
+        countAfterUndo,
+        listCards,
+        errors,
+      }),
+    );
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});
