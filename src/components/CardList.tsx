@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { formatDeadlineBadge } from '../lib/sync';
 import type { CardTab, MergedCard } from '../types';
-import { getCardVisualTone } from './CardDeck';
+import { getCardVisualTone } from '../lib/tones';
 import { CheckIcon, ChevronDownIcon, ClockIcon, ExternalLinkIcon, SparkleDoneIcon } from './Icons';
 
 interface CardListProps {

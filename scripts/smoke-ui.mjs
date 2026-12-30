@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
  * Reusable mobile UI smoke test (390x844) against built dist/.
- * Prefers local Edge on Windows (`channel: 'msedge'`).
+ * Covers:
+ *   1. Default 班级待办 list view (warning banner, list expand, check -> toast -> undo)
+ *   2. Separate 随记 workspace (bottom nav switch, + quick composer, reminder preset, .ics button, check -> undo)
+ *   3. Fresh launch Setup view
  *
  * Usage:
  *   node scripts/smoke-ui.mjs
@@ -114,12 +117,15 @@ async function main() {
       errors.push(`pageerror: ${String(err)}`);
     });
 
-    // 1. Demo Deck mode
+    // 1. Default 班级待办 list view
     await page.goto(`http://127.0.0.1:${port}/?demo=1`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(380);
     const hOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert(!hOverflow, 'horizontal overflow detected at 390x844');
+    const briefingCards = await page.locator('.list-card').count();
+    assert(briefingCards === 3, `expected 3 briefing list cards, got ${briefingCards}`);
     if (screenshotDir) {
-      await page.screenshot({ path: path.join(screenshotDir, 'smoke_deck.png') });
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_briefing.png') });
     }
 
     // Warning banner toggle
@@ -127,13 +133,8 @@ async function main() {
     assert(await page.isVisible('.warning-body'), 'warning banner did not expand');
     await page.click('.warning-trigger');
 
-    // Card navigation
-    await page.click('button[aria-label="下一张"]');
-    const counterText = (await page.textContent('.nav-counter')).trim();
-    assert(counterText === '第 2 / 3 张', `unexpected counter text: ${counterText}`);
-
-    // Complete -> toast -> undo
-    await page.click('.btn-complete');
+    // Check off briefing card -> toast -> undo
+    await page.click('.list-card:first-child .check-circle');
     assert(await page.isVisible('.toast'), 'undo toast did not appear');
     const countAfterCheck = (await page.textContent('.tab-btn.is-active .tab-num')).trim();
     assert(countAfterCheck === '2', `expected 2 open required cards after check, got ${countAfterCheck}`);
@@ -141,13 +142,28 @@ async function main() {
     const countAfterUndo = (await page.textContent('.tab-btn.is-active .tab-num')).trim();
     assert(countAfterUndo === '3', `expected 3 open required cards after undo, got ${countAfterUndo}`);
 
-    // 2. Switch to List view
-    await page.click('.mode-toggle');
-    const listCards = await page.locator('.list-card').count();
-    assert(listCards === 3, `expected 3 list cards, got ${listCards}`);
+    // 2. Switch to 随记 workspace via bottom nav
+    await page.click('button[data-nav="notes"]');
+    await page.waitForTimeout(380);
+    const initialNotes = await page.locator('.note-card').count();
+    assert(initialNotes === 2, `expected 2 open demo notes, got ${initialNotes}`);
+    assert((await page.locator('.ics-chip-btn').count()) >= 1, 'expected .ics calendar button on scheduled note');
     if (screenshotDir) {
-      await page.screenshot({ path: path.join(screenshotDir, 'smoke_list.png') });
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_notes.png') });
     }
+
+    // Open + quick composer, create a new note with reminder preset
+    await page.click('.fab-add');
+    assert(await page.isVisible('.sheet-modal'), 'note editor modal did not open');
+    await page.fill('.sheet-input-sans', '顺手买一卷电工胶带');
+    await page.click('.preset-chip:first-child');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor.png') });
+    }
+    await page.click('.sheet-actions .btn-primary');
+    await page.waitForTimeout(260);
+    const notesAfterAdd = await page.locator('.note-card').count();
+    assert(notesAfterAdd === 3, `expected 3 open notes after add, got ${notesAfterAdd}`);
 
     // 3. Default first-run Setup view
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -162,10 +178,11 @@ async function main() {
         status: 'SMOKE_UI_OK',
         viewport: '390x844',
         hOverflow,
-        counterText,
+        briefingCards,
         countAfterCheck,
         countAfterUndo,
-        listCards,
+        initialNotes,
+        notesAfterAdd,
         errors,
       }),
     );

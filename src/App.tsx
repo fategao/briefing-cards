@@ -7,13 +7,23 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { CardDeck } from './components/CardDeck';
 import { CardList } from './components/CardList';
-import { DeckIcon, ListIcon, RefreshIcon, SettingsIcon } from './components/Icons';
+import {
+  BellIcon,
+  InboxIcon,
+  NoteIcon,
+  PlusIcon,
+  RefreshIcon,
+  SettingsIcon,
+} from './components/Icons';
+import { NoteEditorModal } from './components/NoteEditorModal';
+import { NotesView } from './components/NotesView';
 import { SetupView } from './components/SetupView';
 import { WarningBanner } from './components/WarningBanner';
-import { DEMO_FEED } from './lib/demoData';
+import { DEMO_FEED, DEMO_NOTES } from './lib/demoData';
 import { fetchGiteeJson, writeGiteeJson } from './lib/gitee';
+import { generateNoteId, mergeNotes, NoteSyncQueue, sortQuickNotes } from './lib/notes';
+import { downloadNoteIcs } from './lib/reminders';
 import {
   CheckSyncQueue,
   filterCardsByTab,
@@ -22,13 +32,17 @@ import {
   sortCards,
 } from './lib/sync';
 import type {
+  AppSpace,
   CardTab,
   FeedDocument,
   GiteeConfig,
   MergedCard,
+  MergedNote,
+  NotesDocument,
+  NotesTab,
   PhoneCheckEntry,
   PhoneChecksDocument,
-  ViewMode,
+  QuickNote,
 } from './types';
 
 const STORAGE_KEYS = {
@@ -36,7 +50,10 @@ const STORAGE_KEYS = {
   feed: 'briefing_cards_feed_v1',
   checks: 'briefing_cards_checks_v1',
   pending: 'briefing_cards_pending_v1',
-  viewMode: 'briefing_cards_view_v1',
+  notesDoc: 'briefing_cards_notes_v1',
+  pendingNotes: 'briefing_cards_pending_notes_v1',
+  firedReminders: 'briefing_cards_fired_rem_v1',
+  space: 'briefing_cards_space_v1',
 } as const;
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -96,18 +113,28 @@ function triggerHaptic(): void {
   }
 }
 
-interface ToastState {
-  key: number;
-  cardId: string;
-  previousDone: boolean;
-  message: string;
+function getNotificationPermission(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission;
 }
+
+type ToastInput =
+  | { kind: 'card'; cardId: string; previousDone: boolean; message: string }
+  | { kind: 'note'; previousNote: QuickNote; message: string }
+  | { kind: 'info'; message: string };
+
+type ToastState = ToastInput & { key: number };
 
 export function App() {
   const demo = useMemo(() => isDemoMode(), []);
   const [config, setConfig] = useState<GiteeConfig | null>(() => (demo ? null : loadInitialConfig()));
   const [showSettings, setShowSettings] = useState(false);
 
+  const [space, setSpace] = useState<AppSpace>(() =>
+    demo ? 'briefing' : readStorage<AppSpace>(STORAGE_KEYS.space, 'briefing'),
+  );
+
+  // Briefing state
   const [feed, setFeed] = useState<FeedDocument | null>(() =>
     demo ? DEMO_FEED : readStorage<FeedDocument | null>(STORAGE_KEYS.feed, null),
   );
@@ -117,11 +144,25 @@ export function App() {
   const [pending, setPending] = useState<Record<string, PhoneCheckEntry>>(() =>
     demo ? {} : readStorage<Record<string, PhoneCheckEntry>>(STORAGE_KEYS.pending, {}),
   );
-
   const [tab, setTab] = useState<CardTab>('required');
-  const [viewMode, setViewMode] = useState<ViewMode>(() =>
-    readStorage<ViewMode>(STORAGE_KEYS.viewMode, 'deck'),
+
+  // Quick Notes state
+  const [notesDoc, setNotesDoc] = useState<NotesDocument | null>(() =>
+    demo ? DEMO_NOTES : readStorage<NotesDocument | null>(STORAGE_KEYS.notesDoc, null),
   );
+  const [pendingNotes, setPendingNotes] = useState<Record<string, QuickNote>>(() =>
+    demo ? {} : readStorage<Record<string, QuickNote>>(STORAGE_KEYS.pendingNotes, {}),
+  );
+  const [notesTab, setNotesTab] = useState<NotesTab>('open');
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingNote, setEditingNote] = useState<QuickNote | null>(null);
+
+  // Reminder alert state
+  const [dueAlertNote, setDueAlertNote] = useState<MergedNote | null>(null);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission(),
+  );
+
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -137,7 +178,7 @@ export function App() {
   const lastRefreshRef = useRef<number>(0);
   const activeIdsRef = useRef<Set<string>>(new Set());
   const tabGroupRef = useRef<HTMLDivElement | null>(null);
-  const tabBtnRefs = useRef<Partial<Record<CardTab, HTMLButtonElement | null>>>({});
+  const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const allCards = useMemo(() => {
     if (!feed) return [];
@@ -147,6 +188,14 @@ export function App() {
   const requiredCards = useMemo(() => filterCardsByTab(allCards, 'required'), [allCards]);
   const optionalCards = useMemo(() => filterCardsByTab(allCards, 'optional'), [allCards]);
   const doneCards = useMemo(() => filterCardsByTab(allCards, 'done'), [allCards]);
+
+  const allNotes = useMemo(
+    () => sortQuickNotes(mergeNotes(notesDoc, pendingNotes)),
+    [notesDoc, pendingNotes],
+  );
+  const openNotes = useMemo(() => allNotes.filter((n) => !n.done), [allNotes]);
+  const doneNotes = useMemo(() => allNotes.filter((n) => n.done), [allNotes]);
+  const hasScheduledNote = useMemo(() => openNotes.some((n) => Boolean(n.remind_at)), [openNotes]);
 
   useEffect(() => {
     activeIdsRef.current = new Set((feed?.cards ?? []).map((c) => c.id));
@@ -159,12 +208,13 @@ export function App() {
   }, []);
 
   const showSetup = !demo && (!config || showSettings);
+  const activeSubTabKey = space === 'briefing' ? `b:${tab}` : `n:${notesTab}`;
 
   useLayoutEffect(() => {
     if (showSetup) return;
     const measure = () => {
       const group = tabGroupRef.current;
-      const btn = tabBtnRefs.current[tab];
+      const btn = tabBtnRefs.current[activeSubTabKey];
       if (!group || !btn) return;
       const x = btn.offsetLeft;
       const w = btn.offsetWidth;
@@ -176,9 +226,17 @@ export function App() {
     const observer = new ResizeObserver(measure);
     observer.observe(group);
     return () => observer.disconnect();
-  }, [tab, requiredCards.length, optionalCards.length, doneCards.length, showSetup]);
+  }, [
+    activeSubTabKey,
+    requiredCards.length,
+    optionalCards.length,
+    doneCards.length,
+    openNotes.length,
+    doneNotes.length,
+    showSetup,
+  ]);
 
-  const queue = useMemo(() => {
+  const checkQueue = useMemo(() => {
     if (demo || !config) return null;
     return new CheckSyncQueue({
       debounceMs: 300,
@@ -203,17 +261,45 @@ export function App() {
     });
   }, [config, demo]);
 
+  const noteQueue = useMemo(() => {
+    if (demo || !config) return null;
+    return new NoteSyncQueue({
+      debounceMs: 300,
+      maxRetries: 3,
+      initialPending: readStorage<Record<string, QuickNote>>(STORAGE_KEYS.pendingNotes, {}),
+      readRemote: () => fetchGiteeJson<NotesDocument>(config, 'notes.json'),
+      writeRemote: (doc, sha) =>
+        writeGiteeJson(config, 'notes.json', doc, 'sync: phone quick notes', sha),
+      onPendingChange: (nextPending) => {
+        setPendingNotes(nextPending);
+        writeStorage(STORAGE_KEYS.pendingNotes, nextPending);
+      },
+      onSyncSuccess: (doc) => {
+        setNotesDoc(doc);
+        writeStorage(STORAGE_KEYS.notesDoc, doc);
+        setSyncError('');
+      },
+      onSyncError: (err) => {
+        setSyncError(`随记暂存本地，待联网重试（${err.message.slice(0, 60)}）`);
+      },
+    });
+  }, [config, demo]);
+
   const refreshFromRemote = useCallback(async () => {
     if (demo || !config) return;
     setLoading(true);
     setSyncError('');
     try {
-      if (queue && Object.keys(queue.getPending()).length > 0) {
-        await queue.flushNow().catch(() => undefined);
+      if (checkQueue && Object.keys(checkQueue.getPending()).length > 0) {
+        await checkQueue.flushNow().catch(() => undefined);
       }
-      const [feedRes, checksRes] = await Promise.all([
+      if (noteQueue && Object.keys(noteQueue.getPending()).length > 0) {
+        await noteQueue.flushNow().catch(() => undefined);
+      }
+      const [feedRes, checksRes, notesRes] = await Promise.all([
         fetchGiteeJson<FeedDocument>(config, 'feed.json'),
         fetchGiteeJson<PhoneChecksDocument>(config, 'phone-checks.json'),
+        fetchGiteeJson<NotesDocument>(config, 'notes.json'),
       ]);
       if (feedRes.data) {
         setFeed(feedRes.data);
@@ -223,13 +309,17 @@ export function App() {
         setPhoneChecks(checksRes.data);
         writeStorage(STORAGE_KEYS.checks, checksRes.data);
       }
+      if (notesRes.data) {
+        setNotesDoc(notesRes.data);
+        writeStorage(STORAGE_KEYS.notesDoc, notesRes.data);
+      }
       lastRefreshRef.current = Date.now();
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : '拉取远端数据失败，当前展示本地缓存');
     } finally {
       setLoading(false);
     }
-  }, [config, demo, queue]);
+  }, [checkQueue, config, demo, noteQueue]);
 
   useEffect(() => {
     if (!demo && config) {
@@ -255,7 +345,55 @@ export function App() {
     };
   }, [config, demo, refreshFromRemote]);
 
-  const handleToggleDone = useCallback(
+  // Foreground / active-tab due reminder checker (every 15s)
+  useEffect(() => {
+    if (showSetup) return;
+    const checkDue = () => {
+      const nowMs = Date.now();
+      const fired = readStorage<Record<string, number>>(STORAGE_KEYS.firedReminders, {});
+      let changed = false;
+      for (const note of openNotes) {
+        if (!note.remind_at) continue;
+        const targetMs = Date.parse(note.remind_at);
+        if (Number.isNaN(targetMs) || targetMs > nowMs) continue;
+        const fireKey = `${note.id}@${note.remind_at}`;
+        if (fired[fireKey]) continue;
+
+        fired[fireKey] = nowMs;
+        changed = true;
+        setDueAlertNote(note);
+        triggerHaptic();
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            new Notification('随记提醒', {
+              body: note.body ? `${note.title} — ${note.body}` : note.title,
+              tag: fireKey,
+            });
+          }
+        } catch {
+          // Ignore Notification constructor errors in restricted WebViews.
+        }
+        break;
+      }
+      if (changed) {
+        writeStorage(STORAGE_KEYS.firedReminders, fired);
+      }
+    };
+    checkDue();
+    const timer = setInterval(checkDue, 15_000);
+    return () => clearInterval(timer);
+  }, [openNotes, showSetup]);
+
+  const showToast = useCallback((next: ToastInput) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastSeqRef.current += 1;
+    setToast({ ...next, key: toastSeqRef.current });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3500);
+  }, []);
+
+  const handleToggleCardDone = useCallback(
     (card: MergedCard) => {
       const nextDone = !card.done;
       const ts = new Date().toISOString();
@@ -266,45 +404,161 @@ export function App() {
           ...prev,
           [card.id]: { done: nextDone, updated_at: ts },
         }));
-      } else if (queue) {
-        queue.enqueue(card.id, nextDone, ts);
+      } else if (checkQueue) {
+        checkQueue.enqueue(card.id, nextDone, ts);
       }
 
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      toastSeqRef.current += 1;
-      setToast({
-        key: toastSeqRef.current,
+      showToast({
+        kind: 'card',
         cardId: card.id,
         previousDone: card.done,
         message: nextDone ? '已标记完成' : '已恢复为未完成',
       });
-      toastTimerRef.current = setTimeout(() => {
-        setToast(null);
-      }, 3500);
     },
-    [demo, queue],
+    [checkQueue, demo, showToast],
+  );
+
+  const commitNoteMutation = useCallback(
+    (nextNote: QuickNote) => {
+      if (demo) {
+        setPendingNotes((prev) => ({ ...prev, [nextNote.id]: nextNote }));
+      } else if (noteQueue) {
+        noteQueue.upsert(nextNote);
+      }
+    },
+    [demo, noteQueue],
+  );
+
+  const handleSaveNote = useCallback(
+    (draft: { title: string; body: string; remind_at: string | null }, alsoDownloadIcs: boolean) => {
+      const nowIso = new Date().toISOString();
+      const nextNote: QuickNote = editingNote
+        ? {
+            ...editingNote,
+            title: draft.title,
+            body: draft.body,
+            remind_at: draft.remind_at,
+            updated_at: nowIso,
+          }
+        : {
+            id: generateNoteId(),
+            title: draft.title,
+            body: draft.body,
+            remind_at: draft.remind_at,
+            done: false,
+            deleted: false,
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+
+      triggerHaptic();
+      commitNoteMutation(nextNote);
+      setEditorOpen(false);
+      setEditingNote(null);
+
+      if (alsoDownloadIcs && nextNote.remind_at) {
+        try {
+          downloadNoteIcs(nextNote);
+        } catch {
+          // Ignore ICS download errors in headless contexts.
+        }
+      }
+
+      showToast({
+        kind: 'info',
+        message: alsoDownloadIcs ? '已保存并导出日历提醒' : editingNote ? '随记已更新' : '已记下一条随记',
+      });
+    },
+    [commitNoteMutation, editingNote, showToast],
+  );
+
+  const handleToggleNoteDone = useCallback(
+    (note: MergedNote) => {
+      const nowIso = new Date().toISOString();
+      const prevSnapshot: QuickNote = {
+        id: note.id,
+        title: note.title,
+        body: note.body,
+        remind_at: note.remind_at,
+        done: note.done,
+        deleted: note.deleted,
+        created_at: note.created_at,
+        updated_at: note.updated_at,
+      };
+      const updated: QuickNote = {
+        ...prevSnapshot,
+        done: !note.done,
+        updated_at: nowIso,
+      };
+      triggerHaptic();
+      commitNoteMutation(updated);
+      if (dueAlertNote?.id === note.id && updated.done) {
+        setDueAlertNote(null);
+      }
+      showToast({
+        kind: 'note',
+        previousNote: prevSnapshot,
+        message: updated.done ? '随记已标记完成' : '随记已恢复为待办',
+      });
+    },
+    [commitNoteMutation, dueAlertNote, showToast],
+  );
+
+  const handleDeleteNote = useCallback(
+    (note: QuickNote) => {
+      const nowIso = new Date().toISOString();
+      const prevSnapshot: QuickNote = { ...note };
+      commitNoteMutation({ ...note, deleted: true, updated_at: nowIso });
+      setEditorOpen(false);
+      setEditingNote(null);
+      if (dueAlertNote?.id === note.id) {
+        setDueAlertNote(null);
+      }
+      showToast({
+        kind: 'note',
+        previousNote: prevSnapshot,
+        message: '已删除随记',
+      });
+    },
+    [commitNoteMutation, dueAlertNote, showToast],
   );
 
   const handleUndo = useCallback(() => {
     if (!toast) return;
     const ts = new Date().toISOString();
     triggerHaptic();
-    if (demo) {
-      setPending((prev) => ({
-        ...prev,
-        [toast.cardId]: { done: toast.previousDone, updated_at: ts },
-      }));
-    } else if (queue) {
-      queue.enqueue(toast.cardId, toast.previousDone, ts);
+    if (toast.kind === 'card') {
+      if (demo) {
+        setPending((prev) => ({
+          ...prev,
+          [toast.cardId]: { done: toast.previousDone, updated_at: ts },
+        }));
+      } else if (checkQueue) {
+        checkQueue.enqueue(toast.cardId, toast.previousDone, ts);
+      }
+    } else if (toast.kind === 'note') {
+      commitNoteMutation({ ...toast.previousNote, updated_at: ts });
     }
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(null);
-  }, [demo, queue, toast]);
+  }, [checkQueue, commitNoteMutation, demo, toast]);
 
-  const toggleViewMode = () => {
-    const next: ViewMode = viewMode === 'deck' ? 'list' : 'deck';
-    setViewMode(next);
-    writeStorage(STORAGE_KEYS.viewMode, next);
+  const handleRequestNotification = async () => {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const res = await Notification.requestPermission();
+      setNotifPerm(res);
+      if (res === 'granted') {
+        showToast({ kind: 'info', message: '网页提醒通知已开启' });
+      }
+    } catch {
+      // Ignore permission errors.
+    }
+  };
+
+  const switchSpace = (next: AppSpace) => {
+    setSpace(next);
+    if (!demo) writeStorage(STORAGE_KEYS.space, next);
   };
 
   if (showSetup) {
@@ -322,18 +576,26 @@ export function App() {
   }
 
   const visibleCards = tab === 'required' ? requiredCards : tab === 'optional' ? optionalCards : doneCards;
-  const pendingCount = Object.keys(pending).length;
+  const visibleNotes = notesTab === 'open' ? openNotes : doneNotes;
+  const pendingCount = Object.keys(pending).length + Object.keys(pendingNotes).length;
   const updatedShort = feed?.briefing_updated_text
     ? feed.briefing_updated_text.slice(5)
     : loading
       ? '同步中…'
       : '尚未同步';
 
-  const statusText = demo
-    ? `${updatedShort} · 演示数据`
-    : loading
-      ? '刷新中…'
-      : `${updatedShort} 更新`;
+  const statusText =
+    space === 'briefing'
+      ? demo
+        ? `${updatedShort} · 演示数据`
+        : loading
+          ? '刷新中…'
+          : `${updatedShort} 更新`
+      : demo
+        ? '演示模式 · 同步至 Obsidian 00-收件箱'
+        : loading
+          ? '同步中…'
+          : '双向同步 · Obsidian 手机随记';
 
   const indicatorStyle = {
     '--indicator-x': `${indicator.x}px`,
@@ -344,7 +606,7 @@ export function App() {
     <div className="app-shell">
       <header className="top-bar">
         <div className="top-title-group">
-          <h1 className="app-title">近期待办</h1>
+          <h1 className="app-title">{space === 'briefing' ? '班级待办' : '随记'}</h1>
           <span className="sync-meta">{statusText}</span>
         </div>
 
@@ -354,9 +616,20 @@ export function App() {
               type="button"
               className="pending-chip"
               onClick={() => void refreshFromRemote()}
-              title="补传勾选"
+              title="补传本地变更"
             >
               待同步 {pendingCount}
+            </button>
+          )}
+          {space === 'notes' && hasScheduledNote && notifPerm === 'default' && (
+            <button
+              type="button"
+              className="notif-chip"
+              onClick={() => void handleRequestNotification()}
+              title="允许浏览器到点弹提醒"
+            >
+              <BellIcon width={13} height={13} />
+              <span>开通知</span>
             </button>
           )}
           <button
@@ -364,7 +637,7 @@ export function App() {
             className="icon-btn"
             onClick={() => void refreshFromRemote()}
             disabled={loading || demo}
-            aria-label="刷新最新卡片"
+            aria-label="刷新最新数据"
             title="刷新"
           >
             <RefreshIcon className={loading ? 'spin' : ''} />
@@ -383,6 +656,34 @@ export function App() {
         </div>
       </header>
 
+      {dueAlertNote && (
+        <div className="reminder-alert" role="alert">
+          <div className="reminder-alert-main">
+            <span className="reminder-alert-label">
+              <BellIcon width={13} height={13} />
+              到点提醒
+            </span>
+            <strong className="reminder-alert-title">{dueAlertNote.title}</strong>
+          </div>
+          <div className="reminder-alert-actions">
+            <button
+              type="button"
+              className="reminder-btn-done"
+              onClick={() => handleToggleNoteDone(dueAlertNote)}
+            >
+              完成
+            </button>
+            <button
+              type="button"
+              className="reminder-btn-dismiss"
+              onClick={() => setDueAlertNote(null)}
+            >
+              知道了
+            </button>
+          </div>
+        </div>
+      )}
+
       {syncError && (
         <div className="error-strip" role="alert">
           <span>{syncError}</span>
@@ -392,83 +693,177 @@ export function App() {
         </div>
       )}
 
-      <WarningBanner warnings={feed?.warnings ?? []} />
+      {space === 'briefing' && <WarningBanner warnings={feed?.warnings ?? []} />}
 
       <div className="toolbar">
-        <div className="tab-group" role="tablist" aria-label="待办分类" ref={tabGroupRef}>
+        <div
+          className="tab-group"
+          role="tablist"
+          aria-label={space === 'briefing' ? '待办分类' : '随记分类'}
+          ref={tabGroupRef}
+        >
           <span
             className={`tab-indicator ${indicator.ready ? 'is-ready' : ''}`}
             style={indicatorStyle}
             aria-hidden="true"
           />
-          <button
-            ref={(el) => {
-              tabBtnRefs.current.required = el;
-            }}
-            type="button"
-            role="tab"
-            aria-selected={tab === 'required'}
-            className={`tab-btn ${tab === 'required' ? 'is-active' : ''}`}
-            onClick={() => setTab('required')}
-          >
-            近期必做 <span className="tab-num">{requiredCards.length}</span>
-          </button>
-          <button
-            ref={(el) => {
-              tabBtnRefs.current.optional = el;
-            }}
-            type="button"
-            role="tab"
-            aria-selected={tab === 'optional'}
-            className={`tab-btn ${tab === 'optional' ? 'is-active' : ''}`}
-            onClick={() => setTab('optional')}
-          >
-            可选 <span className="tab-num">{optionalCards.length}</span>
-          </button>
-          <button
-            ref={(el) => {
-              tabBtnRefs.current.done = el;
-            }}
-            type="button"
-            role="tab"
-            aria-selected={tab === 'done'}
-            className={`tab-btn ${tab === 'done' ? 'is-active' : ''}`}
-            onClick={() => setTab('done')}
-          >
-            已完成 <span className="tab-num">{doneCards.length}</span>
-          </button>
+          {space === 'briefing' ? (
+            <>
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current['b:required'] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={tab === 'required'}
+                className={`tab-btn ${tab === 'required' ? 'is-active' : ''}`}
+                onClick={() => setTab('required')}
+              >
+                近期必做 <span className="tab-num">{requiredCards.length}</span>
+              </button>
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current['b:optional'] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={tab === 'optional'}
+                className={`tab-btn ${tab === 'optional' ? 'is-active' : ''}`}
+                onClick={() => setTab('optional')}
+              >
+                可选 <span className="tab-num">{optionalCards.length}</span>
+              </button>
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current['b:done'] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={tab === 'done'}
+                className={`tab-btn ${tab === 'done' ? 'is-active' : ''}`}
+                onClick={() => setTab('done')}
+              >
+                已完成 <span className="tab-num">{doneCards.length}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current['n:open'] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={notesTab === 'open'}
+                className={`tab-btn ${notesTab === 'open' ? 'is-active' : ''}`}
+                onClick={() => setNotesTab('open')}
+              >
+                待办 <span className="tab-num">{openNotes.length}</span>
+              </button>
+              <button
+                ref={(el) => {
+                  tabBtnRefs.current['n:done'] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={notesTab === 'done'}
+                className={`tab-btn ${notesTab === 'done' ? 'is-active' : ''}`}
+                onClick={() => setNotesTab('done')}
+              >
+                已完成 <span className="tab-num">{doneNotes.length}</span>
+              </button>
+            </>
+          )}
         </div>
-
-        <button
-          type="button"
-          className="mode-toggle"
-          onClick={toggleViewMode}
-          aria-label={viewMode === 'deck' ? '切换为清单模式' : '切换为翻卡模式'}
-          title={viewMode === 'deck' ? '清单视图' : '翻卡视图'}
-        >
-          {viewMode === 'deck' ? <ListIcon /> : <DeckIcon />}
-          <span>{viewMode === 'deck' ? '清单' : '翻卡'}</span>
-        </button>
       </div>
 
       <main className="main-stage">
-        <div key={viewMode} className="view-transition">
-          {viewMode === 'deck' ? (
-            <CardDeck cards={visibleCards} tab={tab} onToggleDone={handleToggleDone} />
+        <div key={space} className="view-transition">
+          {space === 'briefing' ? (
+            <CardList cards={visibleCards} tab={tab} onToggleDone={handleToggleCardDone} />
           ) : (
-            <CardList cards={visibleCards} tab={tab} onToggleDone={handleToggleDone} />
+            <NotesView
+              notes={visibleNotes}
+              tab={notesTab}
+              onToggleDone={handleToggleNoteDone}
+              onEdit={(n) => {
+                setEditingNote(n);
+                setEditorOpen(true);
+              }}
+              onOpenNew={() => {
+                setEditingNote(null);
+                setEditorOpen(true);
+              }}
+            />
           )}
         </div>
       </main>
 
+      {space === 'notes' && (
+        <button
+          type="button"
+          className="fab-add"
+          onClick={() => {
+            setEditingNote(null);
+            setEditorOpen(true);
+          }}
+          aria-label="新建随记"
+          title="记一条随记"
+        >
+          <PlusIcon />
+        </button>
+      )}
+
       {toast && (
         <div key={toast.key} className="toast" role="status" aria-live="polite">
           <span>{toast.message}</span>
-          <button type="button" className="toast-undo" onClick={handleUndo}>
-            撤销
-          </button>
+          {toast.kind !== 'info' && (
+            <button type="button" className="toast-undo" onClick={handleUndo}>
+              撤销
+            </button>
+          )}
           <span className="toast-progress" aria-hidden="true" />
         </div>
+      )}
+
+      <nav className="bottom-nav" aria-label="主导航">
+        <div className="bottom-nav-inner">
+          <button
+            type="button"
+            data-nav="briefing"
+            className={`bottom-nav-btn ${space === 'briefing' ? 'is-active' : ''}`}
+            onClick={() => switchSpace('briefing')}
+            aria-current={space === 'briefing' ? 'page' : undefined}
+          >
+            <InboxIcon />
+            <span>班级待办</span>
+            {requiredCards.length > 0 && <em className="nav-badge">{requiredCards.length}</em>}
+          </button>
+
+          <button
+            type="button"
+            data-nav="notes"
+            className={`bottom-nav-btn ${space === 'notes' ? 'is-active' : ''}`}
+            onClick={() => switchSpace('notes')}
+            aria-current={space === 'notes' ? 'page' : undefined}
+          >
+            <NoteIcon />
+            <span>随记</span>
+            {openNotes.length > 0 && <em className="nav-badge">{openNotes.length}</em>}
+          </button>
+        </div>
+      </nav>
+
+      {editorOpen && (
+        <NoteEditorModal
+          initialNote={editingNote}
+          onSave={handleSaveNote}
+          onDelete={editingNote ? handleDeleteNote : undefined}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditingNote(null);
+          }}
+        />
       )}
     </div>
   );

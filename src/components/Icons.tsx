@@ -9,7 +9,7 @@ function baseProps(props: IconProps): IconProps {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 1.5,
+    strokeWidth: 1.6,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
     'aria-hidden': true,
@@ -37,22 +37,6 @@ export function SettingsIcon(props: IconProps) {
   );
 }
 
-export function ChevronLeftIcon(props: IconProps) {
-  return (
-    <svg {...baseProps(props)}>
-      <polyline points="15 18 9 12 15 6" />
-    </svg>
-  );
-}
-
-export function ChevronRightIcon(props: IconProps) {
-  return (
-    <svg {...baseProps(props)}>
-      <polyline points="9 18 15 12 9 6" />
-    </svg>
-  );
-}
-
 export function ChevronDownIcon(props: IconProps) {
   return (
     <svg {...baseProps({ width: 15, height: 15, ...props })}>
@@ -64,17 +48,8 @@ export function ChevronDownIcon(props: IconProps) {
 export function CheckIcon(props: IconProps & { animated?: boolean }) {
   const { animated, ...rest } = props;
   return (
-    <svg {...baseProps({ strokeWidth: 2, ...rest })}>
+    <svg {...baseProps({ strokeWidth: 2.1, ...rest })}>
       <polyline className={animated ? 'checkmark-path' : undefined} points="20 6 9 17 4 12" />
-    </svg>
-  );
-}
-
-export function RestoreIcon(props: IconProps) {
-  return (
-    <svg {...baseProps({ width: 15, height: 15, ...props })}>
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5" />
     </svg>
   );
 }
@@ -91,31 +66,79 @@ export function ExternalLinkIcon(props: IconProps) {
 
 export function ClockIcon(props: IconProps) {
   return (
-    <svg {...baseProps({ width: 15, height: 15, ...props })}>
+    <svg {...baseProps({ width: 14, height: 14, ...props })}>
       <circle cx="12" cy="12" r="10" />
       <polyline points="12 6 12 12 16 14" />
     </svg>
   );
 }
 
-export function DeckIcon(props: IconProps) {
+export function BellIcon(props: IconProps) {
   return (
-    <svg {...baseProps({ width: 13, height: 13, ...props })}>
-      <rect x="4" y="5" width="16" height="15" rx="2.5" />
-      <path d="M8 2.5h8" />
+    <svg {...baseProps({ width: 14, height: 14, ...props })}>
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
     </svg>
   );
 }
 
-export function ListIcon(props: IconProps) {
+export function CalendarPlusIcon(props: IconProps) {
   return (
-    <svg {...baseProps({ width: 13, height: 13, ...props })}>
-      <line x1="8" y1="6" x2="21" y2="6" />
-      <line x1="8" y1="12" x2="21" y2="12" />
-      <line x1="8" y1="18" x2="21" y2="18" />
-      <line x1="3" y1="6" x2="3.01" y2="6" strokeWidth="2" />
-      <line x1="3" y1="12" x2="3.01" y2="12" strokeWidth="2" />
-      <line x1="3" y1="18" x2="3.01" y2="18" strokeWidth="2" />
+    <svg {...baseProps({ width: 14, height: 14, ...props })}>
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+      <line x1="12" y1="13.5" x2="12" y2="18.5" />
+      <line x1="9.5" y1="16" x2="14.5" y2="16" />
+    </svg>
+  );
+}
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 22, height: 22, strokeWidth: 2, ...props })}>
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
+export function InboxIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 19, height: 19, ...props })}>
+      <path d="M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
+      <path d="M2 13h6l2 2h4l2-2h6" />
+    </svg>
+  );
+}
+
+export function NoteIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 19, height: 19, ...props })}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 15, height: 15, ...props })}>
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+    </svg>
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 17, height: 17, ...props })}>
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   );
 }

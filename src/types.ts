@@ -1,6 +1,7 @@
 export type CardSection = 'required' | 'optional' | 'expired';
 export type CardTab = 'required' | 'optional' | 'done';
-export type ViewMode = 'deck' | 'list';
+export type AppSpace = 'briefing' | 'notes';
+export type NotesTab = 'open' | 'done';
 
 export interface GiteeConfig {
   owner: string;
@@ -60,5 +61,26 @@ export interface PhoneChecksDocument {
 
 export interface MergedCard extends BriefingCard {
   effective_updated_at: string;
+  pending_sync: boolean;
+}
+
+export interface QuickNote {
+  id: string;
+  title: string;
+  body: string;
+  remind_at: string | null;
+  done: boolean;
+  deleted: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotesDocument {
+  schema_version: number;
+  updated_at: string;
+  notes: QuickNote[];
+}
+
+export interface MergedNote extends QuickNote {
   pending_sync: boolean;
 }

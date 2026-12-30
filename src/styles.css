@@ -134,7 +134,7 @@ input:focus-visible,
   max-width: 430px;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: max(18px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
+  padding: max(18px, env(safe-area-inset-top)) 20px max(96px, calc(env(safe-area-inset-bottom) + 86px));
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -183,7 +183,8 @@ input:focus-visible,
   flex-shrink: 0;
 }
 
-.pending-chip {
+.pending-chip,
+.notif-chip {
   border: 1px solid rgba(182, 100, 24, 0.28);
   background: var(--urgent-soft);
   color: var(--urgent-ink);
@@ -193,10 +194,20 @@ input:focus-visible,
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
 }
 
-.pending-chip:active {
+.notif-chip {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+.pending-chip:active,
+.notif-chip:active {
   transform: scale(0.95);
 }
 
@@ -1603,13 +1614,13 @@ input:focus-visible,
 }
 
 /* ==========================================================================
-   Spring Toast with Auto-Dismiss Progress Hairline
+   Toast (Above Bottom Navigation)
    ========================================================================== */
 
 .toast {
   position: fixed;
   left: 50%;
-  bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
   transform: translate3d(-50%, 0, 0);
   z-index: 40;
   overflow: hidden;
@@ -1807,6 +1818,393 @@ input:focus-visible,
   flex-direction: column;
   gap: 8px;
   padding-top: 6px;
+}
+
+/* ==========================================================================
+   Bottom Navigation, FAB, Due Reminder Banner & Note Composer Sheet
+   ========================================================================== */
+
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 8px 20px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(243, 238, 228, 0) 0%, rgba(243, 238, 228, 0.92) 28%, var(--bg-canvas) 100%);
+  pointer-events: none;
+}
+
+.bottom-nav-inner {
+  max-width: 390px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 18px;
+  background: rgba(255, 253, 249, 0.94);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 6px 24px -8px rgba(30, 28, 23, 0.12), 0 1px 4px rgba(30, 28, 23, 0.05);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+}
+
+.bottom-nav-btn {
+  border: none;
+  background: transparent;
+  border-radius: 13px;
+  padding: 9px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  transition:
+    background var(--dur-press) ease,
+    color var(--dur-press) ease,
+    transform var(--dur-press) var(--ease-spring);
+}
+
+.bottom-nav-btn:active {
+  transform: scale(0.96);
+}
+
+.bottom-nav-btn.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.nav-badge {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-track);
+  color: var(--ink-muted);
+}
+
+.bottom-nav-btn.is-active .nav-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Floating Quick-Add FAB (Notes Workspace) */
+.fab-add {
+  position: fixed;
+  right: max(20px, calc(50% - 195px));
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+  z-index: 32;
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px -6px rgba(30, 70, 57, 0.42), 0 2px 6px rgba(30, 28, 23, 0.12);
+  transition:
+    transform var(--dur-press) var(--ease-spring),
+    background var(--dur-press) ease;
+}
+
+.fab-add:hover {
+  background: var(--primary-hover);
+}
+
+.fab-add:active {
+  transform: scale(0.92);
+}
+
+/* One-Tap ICS Calendar Button on Scheduled Notes */
+.ics-chip-btn {
+  flex-shrink: 0;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-low);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
+}
+
+.ics-chip-btn:hover {
+  background: var(--surface-track);
+}
+
+.ics-chip-btn:active {
+  transform: scale(0.94);
+}
+
+/* Empty State Add Button */
+.btn-empty-add {
+  margin-top: 16px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #ffffff;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
+}
+
+.btn-empty-add:active {
+  transform: scale(0.96);
+}
+
+/* Foreground Due Reminder Alert Banner */
+.reminder-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: var(--risk-soft);
+  border: 1px solid var(--risk-border);
+  box-shadow: var(--shadow-row);
+  animation: surface-enter 260ms var(--ease-spring) both;
+}
+
+.reminder-alert-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reminder-alert-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--risk-ink);
+}
+
+.reminder-alert-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.reminder-btn-done,
+.reminder-btn-dismiss {
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.reminder-btn-done {
+  border: none;
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.reminder-btn-dismiss {
+  border: 1px solid var(--risk-border);
+  background: var(--surface);
+  color: var(--risk-ink);
+}
+
+/* Quick Note Composer Bottom Sheet */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(30, 28, 23, 0.36);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  animation: backdrop-fade 180ms ease both;
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-modal {
+  width: 100%;
+  max-width: 410px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 22px;
+  padding: 18px 18px max(18px, env(safe-area-inset-bottom));
+  box-shadow: 0 20px 50px -12px rgba(30, 28, 23, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: sheet-rise 260ms var(--ease-spring) both;
+}
+
+@keyframes sheet-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sheet-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: var(--surface-low);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sheet-icon-btn.is-danger {
+  color: var(--risk);
+  border-color: var(--risk-border);
+  background: var(--risk-soft);
+}
+
+.sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sheet-input-sans {
+  font-family: var(--font-sans) !important;
+  font-size: 14.5px !important;
+}
+
+.sheet-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  background: var(--surface-low);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--dur-press) ease, background var(--dur-press) ease;
+}
+
+.sheet-textarea:focus {
+  background: var(--surface-pure);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.preset-chip {
+  border: 1px solid var(--hairline);
+  background: var(--surface-low);
+  color: var(--ink-secondary);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background var(--dur-press) ease, border-color var(--dur-press) ease, color var(--dur-press) ease;
+}
+
+.preset-chip.is-selected {
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success-ink);
+  font-weight: 600;
+}
+
+.preset-chip.is-clear {
+  color: var(--ink-muted);
+  background: transparent;
+}
+
+.sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.btn-ics-save {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--success-border);
+  background: var(--success-soft);
+  color: var(--success-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
+}
+
+.btn-ics-save:active {
+  transform: scale(0.985);
 }
 
 /* ==========================================================================

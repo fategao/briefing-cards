@@ -1,4 +1,4 @@
-import type { FeedDocument } from '../types';
+import type { FeedDocument, NotesDocument } from '../types';
 
 /**
  * Strictly synthetic placeholder cards for local UI preview (`?demo=1`).
@@ -106,6 +106,43 @@ export const DEMO_FEED: FeedDocument = {
       links: [],
       source: '示例通知群 A · 12-22 18:00',
       order: 5,
+    },
+  ],
+};
+
+export const DEMO_NOTES: NotesDocument = {
+  schema_version: 1,
+  updated_at: '2026-12-30T12:00:00Z',
+  notes: [
+    {
+      id: 'demo1001',
+      title: '晚上整理实训报告截图并打包提交',
+      body: '导出高清流程图，检查页眉学号格式。',
+      remind_at: '2026-12-30T22:00:00+08:00',
+      done: false,
+      deleted: false,
+      created_at: '2026-12-30T10:00:00Z',
+      updated_at: '2026-12-30T10:00:00Z',
+    },
+    {
+      id: 'demo1002',
+      title: '顺路取快递并买两节 5 号电池',
+      body: '',
+      remind_at: null,
+      done: false,
+      deleted: false,
+      created_at: '2026-12-30T09:00:00Z',
+      updated_at: '2026-12-30T09:00:00Z',
+    },
+    {
+      id: 'demo1003',
+      title: '备份本周实验代码到远程仓库',
+      body: '',
+      remind_at: null,
+      done: true,
+      deleted: false,
+      created_at: '2026-12-29T08:00:00Z',
+      updated_at: '2026-12-29T16:00:00Z',
     },
   ],
 };
