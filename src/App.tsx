@@ -23,6 +23,13 @@ import { WarningBanner } from './components/WarningBanner';
 import { DEMO_FEED, DEMO_NOTES } from './lib/demoData';
 import { fetchGiteeJson, writeGiteeJson } from './lib/gitee';
 import { generateNoteId, mergeNotes, NoteSyncQueue, sortQuickNotes } from './lib/notes';
+import {
+  getExistingPushSubscription,
+  isWebPushSupported,
+  sendTestPush,
+  subscribeWebPush,
+  syncReminderToWorker,
+} from './lib/push';
 import { downloadNoteIcs } from './lib/reminders';
 import {
   CheckSyncQueue,
@@ -42,6 +49,7 @@ import type {
   NotesTab,
   PhoneCheckEntry,
   PhoneChecksDocument,
+  PushWorkerConfig,
   QuickNote,
 } from './types';
 
@@ -54,6 +62,7 @@ const STORAGE_KEYS = {
   pendingNotes: 'briefing_cards_pending_notes_v1',
   firedReminders: 'briefing_cards_fired_rem_v1',
   space: 'briefing_cards_space_v1',
+  pushConfig: 'briefing_cards_push_cfg_v1',
 } as const;
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -157,11 +166,16 @@ export function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<QuickNote | null>(null);
 
-  // Reminder alert state
+  // Reminder & background push state
   const [dueAlertNote, setDueAlertNote] = useState<MergedNote | null>(null);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
     getNotificationPermission(),
   );
+  const [pushConfig, setPushConfig] = useState<PushWorkerConfig | null>(() =>
+    demo ? null : readStorage<PushWorkerConfig | null>(STORAGE_KEYS.pushConfig, null),
+  );
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -206,6 +220,13 @@ export function App() {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (demo) return;
+    void getExistingPushSubscription().then((sub) => {
+      setPushSubscribed(Boolean(sub));
+    });
+  }, [demo]);
 
   const showSetup = !demo && (!config || showSettings);
   const activeSubTabKey = space === 'briefing' ? `b:${tab}` : `n:${notesTab}`;
@@ -296,10 +317,11 @@ export function App() {
       if (noteQueue && Object.keys(noteQueue.getPending()).length > 0) {
         await noteQueue.flushNow().catch(() => undefined);
       }
-      const [feedRes, checksRes, notesRes] = await Promise.all([
+      const [feedRes, checksRes, notesRes, pushCfgRes] = await Promise.all([
         fetchGiteeJson<FeedDocument>(config, 'feed.json'),
         fetchGiteeJson<PhoneChecksDocument>(config, 'phone-checks.json'),
         fetchGiteeJson<NotesDocument>(config, 'notes.json'),
+        fetchGiteeJson<PushWorkerConfig>(config, 'push-config.json').catch(() => ({ data: null, sha: null })),
       ]);
       if (feedRes.data) {
         setFeed(feedRes.data);
@@ -312,6 +334,10 @@ export function App() {
       if (notesRes.data) {
         setNotesDoc(notesRes.data);
         writeStorage(STORAGE_KEYS.notesDoc, notesRes.data);
+      }
+      if (pushCfgRes.data?.worker_url && pushCfgRes.data?.push_token) {
+        setPushConfig(pushCfgRes.data);
+        writeStorage(STORAGE_KEYS.pushConfig, pushCfgRes.data);
       }
       lastRefreshRef.current = Date.now();
     } catch (err) {
@@ -422,11 +448,16 @@ export function App() {
     (nextNote: QuickNote) => {
       if (demo) {
         setPendingNotes((prev) => ({ ...prev, [nextNote.id]: nextNote }));
-      } else if (noteQueue) {
-        noteQueue.upsert(nextNote);
+      } else {
+        if (noteQueue) {
+          noteQueue.upsert(nextNote);
+        }
+        if (pushConfig) {
+          void syncReminderToWorker(pushConfig, nextNote).catch(() => undefined);
+        }
       }
     },
-    [demo, noteQueue],
+    [demo, noteQueue, pushConfig],
   );
 
   const handleSaveNote = useCallback(
@@ -553,6 +584,48 @@ export function App() {
       }
     } catch {
       // Ignore permission errors.
+    }
+  };
+
+  const handleEnableBackgroundPush = async () => {
+    if (!pushConfig || pushBusy) return;
+    setPushBusy(true);
+    try {
+      const res = await subscribeWebPush(pushConfig);
+      if (!res.ok) {
+        showToast({ kind: 'info', message: res.error || '后台推送开启失败' });
+        return;
+      }
+      setPushSubscribed(true);
+      setNotifPerm('granted');
+      // Sync existing scheduled open notes to Cloudflare Worker
+      const scheduled = openNotes.filter((n) => Boolean(n.remind_at) && !n.done && !n.deleted);
+      await Promise.all(scheduled.map((n) => syncReminderToWorker(pushConfig, n).catch(() => undefined)));
+      showToast({ kind: 'info', message: '后台推送已开启，退出 Edge 也会到点提醒' });
+    } catch (err) {
+      showToast({
+        kind: 'info',
+        message: err instanceof Error ? err.message : '后台推送开启失败',
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestBackgroundPush = async () => {
+    if (!pushConfig || pushBusy) return;
+    setPushBusy(true);
+    try {
+      const res = await sendTestPush(pushConfig);
+      if (res.ok) {
+        showToast({ kind: 'info', message: '测试通知已发送，请查看手机通知栏' });
+      } else {
+        showToast({ kind: 'info', message: res.error ? `发送失败（${res.error}）` : '暂无已订阅设备，请先开启后台推送' });
+      }
+    } catch (err) {
+      showToast({ kind: 'info', message: err instanceof Error ? err.message : '发送测试通知失败' });
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -694,6 +767,36 @@ export function App() {
       )}
 
       {space === 'briefing' && <WarningBanner warnings={feed?.warnings ?? []} />}
+
+      {space === 'notes' && !demo && pushConfig && isWebPushSupported() && (
+        <div className={`push-bar ${pushSubscribed ? 'is-ready' : ''}`}>
+          <div className="push-bar-info">
+            <span className={`push-dot ${pushSubscribed ? 'is-on' : ''}`} aria-hidden="true" />
+            <span className="push-bar-text">
+              {pushSubscribed ? 'Edge 后台推送已开启' : '开启后台推送，退出 Edge 也能到点提醒'}
+            </span>
+          </div>
+          {pushSubscribed ? (
+            <button
+              type="button"
+              className="push-bar-btn is-secondary"
+              onClick={() => void handleTestBackgroundPush()}
+              disabled={pushBusy}
+            >
+              {pushBusy ? '发送中…' : '测试推送'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="push-bar-btn"
+              onClick={() => void handleEnableBackgroundPush()}
+              disabled={pushBusy}
+            >
+              {pushBusy ? '连接中…' : '一键开启'}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="toolbar">
         <div

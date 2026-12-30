@@ -80,6 +80,7 @@ export function fromDateTimeLocalValue(localVal: string): string | null {
 export function getQuickReminderPresets(now: Date = new Date()): Array<{ label: string; value: string }> {
   const nowMs = now.getTime();
   const in30 = toShanghaiParts(nowMs + 30 * 60 * 1000);
+  const in60 = toShanghaiParts(nowMs + 60 * 60 * 1000);
   const today = toShanghaiParts(nowMs);
   const tomorrow = toShanghaiParts(nowMs + 24 * 60 * 60 * 1000);
 
@@ -87,6 +88,10 @@ export function getQuickReminderPresets(now: Date = new Date()): Array<{ label: 
     {
       label: '30分钟后',
       value: `${in30.year}-${pad2(in30.month)}-${pad2(in30.day)}T${pad2(in30.hour)}:${pad2(in30.minute)}`,
+    },
+    {
+      label: '1小时后',
+      value: `${in60.year}-${pad2(in60.month)}-${pad2(in60.day)}T${pad2(in60.hour)}:${pad2(in60.minute)}`,
     },
   ];
   if (today.hour < 20) {

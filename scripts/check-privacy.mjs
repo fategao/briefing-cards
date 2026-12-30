@@ -131,6 +131,7 @@ function main() {
   const targets = [
     ...walkFiles(path.join(ROOT, 'src')),
     ...walkFiles(path.join(ROOT, 'public')),
+    ...walkFiles(path.join(ROOT, 'worker')),
     ...walkFiles(path.join(ROOT, 'dist')),
   ];
   const indexHtml = path.join(ROOT, 'index.html');

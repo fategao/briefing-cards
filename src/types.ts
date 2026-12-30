@@ -84,3 +84,9 @@ export interface NotesDocument {
 export interface MergedNote extends QuickNote {
   pending_sync: boolean;
 }
+
+export interface PushWorkerConfig {
+  schema_version?: number;
+  worker_url: string;
+  push_token: string;
+}

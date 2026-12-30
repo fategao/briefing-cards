@@ -152,11 +152,21 @@ async function main() {
       await page.screenshot({ path: path.join(screenshotDir, 'smoke_notes.png') });
     }
 
-    // Open + quick composer, create a new note with reminder preset
+    // Open + quick composer, verify custom archival DateTimePicker (zero native datetime-local)
     await page.click('.fab-add');
     assert(await page.isVisible('.sheet-modal'), 'note editor modal did not open');
+    const nativeDtCount = await page.locator('input[type="datetime-local"]').count();
+    assert(nativeDtCount === 0, `expected 0 native datetime-local inputs, got ${nativeDtCount}`);
+    assert((await page.locator('.dtp-day-tile').count()) === 7, 'expected 7 day tiles in custom DateTimePicker');
     await page.fill('.sheet-input-sans', '顺手买一卷电工胶带');
-    await page.click('.preset-chip:first-child');
+    await page.click('.dtp-day-tile:nth-child(2)');
+    await page.click('.dtp-time-chip:has-text("20:00")');
+    await page.click('.dtp-cal-toggle');
+    assert(await page.isVisible('.dtp-calendar'), 'custom mini calendar did not open');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor_cal.png') });
+    }
+    await page.click('.dtp-cal-toggle');
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor.png') });
     }

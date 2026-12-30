@@ -1,10 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  fromDateTimeLocalValue,
-  getQuickReminderPresets,
-  toDateTimeLocalValue,
-} from '../lib/reminders';
+import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/reminders';
 import type { QuickNote } from '../types';
+import { DateTimePicker } from './DateTimePicker';
 import { CalendarPlusIcon, CloseIcon, TrashIcon } from './Icons';
 
 interface NoteEditorModalProps {
@@ -24,8 +21,6 @@ export function NoteEditorModal({
   const [body, setBody] = useState(initialNote?.body ?? '');
   const [remindLocal, setRemindLocal] = useState(toDateTimeLocalValue(initialNote?.remind_at ?? null));
   const [error, setError] = useState('');
-
-  const presets = getQuickReminderPresets();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -115,33 +110,7 @@ export function NoteEditorModal({
 
           <div className="field">
             <span>提醒时间（选填）</span>
-            <div className="preset-row">
-              {presets.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  className={`preset-chip ${remindLocal === p.value ? 'is-selected' : ''}`}
-                  onClick={() => setRemindLocal(p.value)}
-                >
-                  {p.label}
-                </button>
-              ))}
-              {remindLocal && (
-                <button
-                  type="button"
-                  className="preset-chip is-clear"
-                  onClick={() => setRemindLocal('')}
-                >
-                  清除
-                </button>
-              )}
-            </div>
-            <input
-              type="datetime-local"
-              value={remindLocal}
-              onChange={(e) => setRemindLocal(e.target.value)}
-              aria-label="提醒日期和时间"
-            />
+            <DateTimePicker value={remindLocal} onChange={setRemindLocal} />
           </div>
 
           {error && <div className="setup-error">{error}</div>}
@@ -157,7 +126,7 @@ export function NoteEditorModal({
                 onClick={() => submitWithOption(true)}
               >
                 <CalendarPlusIcon />
-                <span>保存并写入手机日历提醒</span>
+                <span>同时导出到手机日历（可选备份）</span>
               </button>
             )}
           </div>
