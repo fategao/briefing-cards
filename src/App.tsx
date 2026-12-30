@@ -114,7 +114,11 @@ function loadInitialConfig(): GiteeConfig | null {
 
 function triggerHaptic(): void {
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function' &&
+      (!('userActivation' in navigator) || navigator.userActivation.hasBeenActive)
+    ) {
       navigator.vibrate(8);
     }
   } catch {
@@ -176,6 +180,7 @@ export function App() {
   );
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -590,23 +595,26 @@ export function App() {
   const handleEnableBackgroundPush = async () => {
     if (!pushConfig || pushBusy) return;
     setPushBusy(true);
+    setPushError('');
     try {
       const res = await subscribeWebPush(pushConfig);
       if (!res.ok) {
-        showToast({ kind: 'info', message: res.error || '后台推送开启失败' });
+        const msg = res.error || '后台推送开启失败';
+        setPushError(msg);
+        showToast({ kind: 'info', message: msg });
         return;
       }
       setPushSubscribed(true);
+      setPushError('');
       setNotifPerm('granted');
       // Sync existing scheduled open notes to Cloudflare Worker
       const scheduled = openNotes.filter((n) => Boolean(n.remind_at) && !n.done && !n.deleted);
       await Promise.all(scheduled.map((n) => syncReminderToWorker(pushConfig, n).catch(() => undefined)));
       showToast({ kind: 'info', message: '后台推送已开启，退出 Edge 也会到点提醒' });
     } catch (err) {
-      showToast({
-        kind: 'info',
-        message: err instanceof Error ? err.message : '后台推送开启失败',
-      });
+      const msg = err instanceof Error ? err.message : '后台推送开启失败';
+      setPushError(msg);
+      showToast({ kind: 'info', message: msg });
     } finally {
       setPushBusy(false);
     }
@@ -769,31 +777,38 @@ export function App() {
       {space === 'briefing' && <WarningBanner warnings={feed?.warnings ?? []} />}
 
       {space === 'notes' && !demo && pushConfig && isWebPushSupported() && (
-        <div className={`push-bar ${pushSubscribed ? 'is-ready' : ''}`}>
-          <div className="push-bar-info">
-            <span className={`push-dot ${pushSubscribed ? 'is-on' : ''}`} aria-hidden="true" />
-            <span className="push-bar-text">
-              {pushSubscribed ? 'Edge 后台推送已开启' : '开启后台推送，退出 Edge 也能到点提醒'}
-            </span>
+        <div className="push-bar-wrap">
+          <div className={`push-bar ${pushSubscribed ? 'is-ready' : ''}`}>
+            <div className="push-bar-info">
+              <span className={`push-dot ${pushSubscribed ? 'is-on' : ''}`} aria-hidden="true" />
+              <span className="push-bar-text">
+                {pushSubscribed ? 'Edge 后台推送已开启' : '开启后台推送，退出 Edge 也能到点提醒'}
+              </span>
+            </div>
+            {pushSubscribed ? (
+              <button
+                type="button"
+                className="push-bar-btn is-secondary"
+                onClick={() => void handleTestBackgroundPush()}
+                disabled={pushBusy}
+              >
+                {pushBusy ? '发送中…' : '测试推送'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="push-bar-btn"
+                onClick={() => void handleEnableBackgroundPush()}
+                disabled={pushBusy}
+              >
+                {pushBusy ? '连接中…' : '一键开启'}
+              </button>
+            )}
           </div>
-          {pushSubscribed ? (
-            <button
-              type="button"
-              className="push-bar-btn is-secondary"
-              onClick={() => void handleTestBackgroundPush()}
-              disabled={pushBusy}
-            >
-              {pushBusy ? '发送中…' : '测试推送'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="push-bar-btn"
-              onClick={() => void handleEnableBackgroundPush()}
-              disabled={pushBusy}
-            >
-              {pushBusy ? '连接中…' : '一键开启'}
-            </button>
+          {pushError && (
+            <div className="push-bar-error" role="alert">
+              {pushError}
+            </div>
           )}
         </div>
       )}

@@ -21,10 +21,24 @@ export function isWebPushSupported(): boolean {
   );
 }
 
+async function ensureServiceWorkerReady(timeoutMs = 10_000): Promise<ServiceWorkerRegistration> {
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (!existing) {
+    await navigator.serviceWorker.register('./sw.js');
+  }
+  return await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Service Worker 激活超时，请刷新页面重试')), timeoutMs),
+    ),
+  ]);
+}
+
 export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
   if (!isWebPushSupported()) return null;
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return null;
     return await reg.pushManager.getSubscription();
   } catch {
     return null;
@@ -35,52 +49,86 @@ function workerEndpoint(cfg: PushWorkerConfig, path: string): string {
   return `${cfg.worker_url.replace(/\/+$/, '')}${path}`;
 }
 
+function formatErr(err: unknown): string {
+  if (err instanceof Error) {
+    return err.name && err.name !== 'Error' ? `${err.name}: ${err.message}` : err.message;
+  }
+  return String(err);
+}
+
 export async function subscribeWebPush(
   cfg: PushWorkerConfig,
 ): Promise<{ ok: boolean; count?: number; error?: string }> {
   if (!isWebPushSupported()) {
-    return { ok: false, error: '当前浏览器环境不支持后台推送（请用手机 Edge 打开）' };
+    return { ok: false, error: '当前浏览器不支持 PushManager / ServiceWorker（请用手机 Edge 打开）' };
   }
 
-  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  let perm: NotificationPermission;
+  try {
+    perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  } catch (err) {
+    return { ok: false, error: `[通知权限] ${formatErr(err)}` };
+  }
   if (perm !== 'granted') {
-    return { ok: false, error: '通知权限被拒绝，请在 Edge 网站设置中开启通知' };
+    return { ok: false, error: `[通知权限] 当前状态为 ${perm}，请在 Edge 网站设置中允许通知` };
   }
 
-  const keyRes = await fetch(workerEndpoint(cfg, '/vapid-public-key'), {
-    headers: { Authorization: `Bearer ${cfg.push_token}` },
-  });
-  if (!keyRes.ok) {
-    return { ok: false, error: `获取推送公钥失败（HTTP ${keyRes.status}）` };
-  }
-  const keyJson = (await keyRes.json()) as { ok?: boolean; publicKey?: string };
-  if (!keyJson.publicKey) {
-    return { ok: false, error: '推送服务未返回有效公钥' };
-  }
-
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(keyJson.publicKey),
+  let publicKey = '';
+  try {
+    const keyRes = await fetch(workerEndpoint(cfg, '/vapid-public-key'), {
+      headers: { Authorization: `Bearer ${cfg.push_token}` },
     });
+    if (!keyRes.ok) {
+      return { ok: false, error: `[获取公钥] HTTP ${keyRes.status}` };
+    }
+    const keyJson = (await keyRes.json()) as { ok?: boolean; publicKey?: string };
+    if (!keyJson.publicKey) {
+      return { ok: false, error: '[获取公钥] 服务端未返回有效公钥' };
+    }
+    publicKey = keyJson.publicKey;
+  } catch (err) {
+    return { ok: false, error: `[获取公钥] ${formatErr(err)}` };
   }
 
-  const subRes = await fetch(workerEndpoint(cfg, '/subscribe'), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${cfg.push_token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ subscription: sub.toJSON() }),
-  });
-
-  if (!subRes.ok) {
-    return { ok: false, error: `注册设备订阅失败（HTTP ${subRes.status}）` };
+  let reg: ServiceWorkerRegistration;
+  try {
+    reg = await ensureServiceWorkerReady();
+  } catch (err) {
+    return { ok: false, error: `[SW激活] ${formatErr(err)}` };
   }
-  const subJson = (await subRes.json()) as { ok?: boolean; count?: number };
-  return { ok: Boolean(subJson.ok), count: subJson.count };
+
+  let sub: PushSubscription;
+  try {
+    const existing = await reg.pushManager.getSubscription();
+    if (existing) {
+      sub = existing;
+    } else {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+  } catch (err) {
+    return { ok: false, error: `[Edge推送注册] ${formatErr(err)}` };
+  }
+
+  try {
+    const subRes = await fetch(workerEndpoint(cfg, '/subscribe'), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.push_token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    });
+    if (!subRes.ok) {
+      return { ok: false, error: `[上报订阅] HTTP ${subRes.status}` };
+    }
+    const subJson = (await subRes.json()) as { ok?: boolean; count?: number };
+    return { ok: Boolean(subJson.ok), count: subJson.count };
+  } catch (err) {
+    return { ok: false, error: `[上报订阅] ${formatErr(err)}` };
+  }
 }
 
 export async function syncReminderToWorker(cfg: PushWorkerConfig, note: QuickNote): Promise<void> {

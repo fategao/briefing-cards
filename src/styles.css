@@ -2213,6 +2213,24 @@ input:focus-visible,
    Background Push Status Strip & Custom Archival DateTimePicker (v6)
    ========================================================================== */
 
+.push-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.push-bar-error {
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--risk-soft);
+  border: 1px solid var(--risk-border);
+  color: var(--risk-ink);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+  user-select: text;
+}
+
 .push-bar {
   display: flex;
   align-items: center;
