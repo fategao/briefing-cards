@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { formatDeadlineBadge } from '../lib/sync';
 import type { CardTab, MergedCard } from '../types';
+import { getCardVisualTone } from './CardDeck';
 import { CheckIcon, ChevronDownIcon, ClockIcon, ExternalLinkIcon, SparkleDoneIcon } from './Icons';
 
 interface CardListProps {
@@ -37,10 +38,12 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
         const pillLabel = !card.deadline_iso && badge.label.length > 8 ? '待通知' : badge.label;
         const expanded = Boolean(expandedIds[card.id]);
         const hasDetails = card.points.length > 0 || card.links.length > 0 || Boolean(card.source);
+        const tone = getCardVisualTone(card);
 
         return (
           <article
             key={card.id}
+            data-tone={tone}
             className={`list-card ${card.high_risk ? 'is-high-risk' : ''} ${card.done ? 'is-done' : ''}`}
             style={{ '--card-idx': idx } as CSSProperties}
           >
@@ -108,7 +111,12 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                     {card.points.length > 0 && (
                       <ul className="card-points compact">
                         {card.points.map((pt, i) => (
-                          <li key={i}>{pt}</li>
+                          <li key={i}>
+                            <span className="point-num" aria-hidden="true">
+                              {String(i + 1).padStart(2, '0')}
+                            </span>
+                            <span className="point-text">{pt}</span>
+                          </li>
                         ))}
                       </ul>
                     )}

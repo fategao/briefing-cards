@@ -11,7 +11,6 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ClockIcon,
   ExternalLinkIcon,
   RestoreIcon,
   SparkleDoneIcon,
@@ -25,108 +24,194 @@ interface CardDeckProps {
 
 type ExitMode = 'left' | 'right' | 'complete' | 'restore';
 type EnterDir = 'none' | 'next' | 'prev' | 'rise';
+export type CardVisualTone = 'risk' | 'urgent' | 'normal' | 'optional' | 'done';
 
 interface ExitingCardState {
   key: number;
   card: MergedCard;
+  cardIndex: number;
+  total: number;
   mode: ExitMode;
   startX: number;
 }
 
+export function getCardVisualTone(card: MergedCard): CardVisualTone {
+  if (card.done || card.section === 'expired') return 'done';
+  if (card.high_risk) return 'risk';
+  if (card.section === 'optional') return 'optional';
+  const badge = formatDeadlineBadge(card.deadline_iso, card.deadline_text);
+  if (badge.tone === 'urgent') return 'urgent';
+  return 'normal';
+}
+
+function buildTicketHero(card: MergedCard): {
+  hero: string;
+  isTextHero: boolean;
+  dateSub: string;
+  rightTag: string;
+  pillTime: string;
+} {
+  const badge = formatDeadlineBadge(card.deadline_iso, card.deadline_text);
+  if (card.deadline_iso) {
+    const m = card.deadline_iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+    if (m) {
+      const [, , month, day, hh, mm] = m;
+      if (hh && mm) {
+        const dayPrefix = badge.label.startsWith('今天')
+          ? `今天 · ${month}-${day}`
+          : badge.label.startsWith('明天')
+            ? `明天 · ${month}-${day}`
+            : `${month}-${day}`;
+        return {
+          hero: `${hh}:${mm}`,
+          isTextHero: false,
+          dateSub: dayPrefix,
+          rightTag: badge.tone === 'urgent' ? '即将开始' : badge.tone === 'overdue' ? '已过节点' : '日程节点',
+          pillTime: badge.label,
+        };
+      }
+      return {
+        hero: `${month}-${day}`,
+        isTextHero: false,
+        dateSub: badge.label || '截止日期',
+        rightTag: '全天截止',
+        pillTime: badge.label,
+      };
+    }
+  }
+  return {
+    hero: '待通知',
+    isTextHero: true,
+    dateSub: card.high_risk ? '高危关注' : card.section === 'optional' ? '自愿关注' : '持续跟进',
+    rightTag: '提前准备',
+    pillTime: '',
+  };
+}
+
 function CardContent({
   card,
+  cardIndex,
+  total,
   onToggleDone,
   ghostDone = false,
 }: {
   card: MergedCard;
+  cardIndex: number;
+  total: number;
   onToggleDone?: (card: MergedCard) => void;
   ghostDone?: boolean;
 }) {
-  const badge = formatDeadlineBadge(card.deadline_iso, card.deadline_text);
-  const pillLabel =
-    !card.deadline_iso && badge.label.length > 8 ? '待通知' : badge.label;
+  const tone = ghostDone ? 'done' : getCardVisualTone(card);
+  const ticket = buildTicketHero(card);
+  const indexLabel = `${String(cardIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
 
   return (
     <>
-      <header className="card-header">
-        <div className="card-header-tags">
-          {card.high_risk && (
-            <span className="pill pill-risk">
-              {card.risk_tags[0] ? `${card.risk_tags[0]}高危` : '毕业高危'}
-            </span>
-          )}
-          {card.section === 'optional' && <span className="pill pill-optional">可选关注</span>}
-          {card.section === 'expired' && <span className="pill pill-muted">已过节点</span>}
-          {pillLabel && <span className={`pill pill-${badge.tone}`}>{pillLabel}</span>}
-          {card.pending_sync && <span className="pill pill-sync">待同步</span>}
+      {/* Boarding-Pass Wayfinding Header Band (Variant A + Variant B Index Marker) */}
+      <header className="ticket-band" data-tone={tone}>
+        <div className="ticket-top-row">
+          <div className="ticket-pills">
+            {card.high_risk && (
+              <span className="ticket-pill">
+                {card.risk_tags[0] ? `${card.risk_tags[0]}高危` : '毕业高危'}
+              </span>
+            )}
+            {card.section === 'optional' && <span className="ticket-pill">可选关注</span>}
+            {card.section === 'expired' && <span className="ticket-pill">已过节点</span>}
+            {card.done && <span className="ticket-pill">已完成</span>}
+            {ticket.pillTime && !card.done && (
+              <span className={`ticket-pill ${tone === 'risk' || tone === 'urgent' ? 'is-warm' : ''}`}>
+                {ticket.pillTime}
+              </span>
+            )}
+            {card.pending_sync && <span className="ticket-pill">待同步</span>}
+          </div>
+          <span className="ticket-index">{indexLabel}</span>
         </div>
 
-        <h2 className="card-title">{card.title}</h2>
+        <div className="ticket-hero-row">
+          <div className="ticket-hero-main">
+            <span className={`ticket-time-hero ${ticket.isTextHero ? 'is-text-hero' : ''}`}>
+              {ticket.hero}
+            </span>
+            <span className="ticket-date-sub">{ticket.dateSub}</span>
+          </div>
+          <span className="ticket-tag-right">{ticket.rightTag}</span>
+        </div>
+
+        {card.deadline_text && <div className="ticket-schedule-line">{card.deadline_text}</div>}
       </header>
 
-      {card.deadline_text && (
-        <div className="card-deadline-row">
-          <span className="meta-icon" aria-hidden="true">
-            <ClockIcon />
-          </span>
-          <span className="meta-value">{card.deadline_text}</span>
+      {/* Perforated Divider with Side Notches (Variant A) */}
+      <div className="ticket-perforation" aria-hidden="true">
+        <span className="ticket-notch ticket-notch-left" />
+        <span className="ticket-notch ticket-notch-right" />
+      </div>
+
+      {/* Archival Action Body (Variant B) */}
+      <div className="ticket-body">
+        <h2 className="card-title">{card.title}</h2>
+
+        {card.points.length > 0 && (
+          <ul className="card-points">
+            {card.points.map((pt, i) => (
+              <li key={i}>
+                <span className="point-num" aria-hidden="true">
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+                <span className="point-text">{pt}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {card.links.length > 0 && (
+          <div className="card-links">
+            {card.links.map((lk, i) => (
+              <a
+                key={i}
+                href={lk.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link-chip"
+              >
+                <ExternalLinkIcon />
+                <span>{lk.label}</span>
+              </a>
+            ))}
+          </div>
+        )}
+
+        <div className="card-footer-area">
+          {card.source && <div className="card-source">{card.source}</div>}
+
+          <button
+            type="button"
+            className={
+              ghostDone
+                ? 'btn-complete is-done-ghost'
+                : card.done
+                  ? 'btn-restore'
+                  : 'btn-complete'
+            }
+            onClick={onToggleDone ? () => onToggleDone(card) : undefined}
+            tabIndex={onToggleDone ? 0 : -1}
+          >
+            {ghostDone ? (
+              <>
+                <CheckIcon animated width={16} height={16} strokeWidth={2.2} />
+                <span>已完成</span>
+              </>
+            ) : card.done ? (
+              <>
+                <RestoreIcon />
+                <span>恢复为未完成</span>
+              </>
+            ) : (
+              <span>标记已完成</span>
+            )}
+          </button>
         </div>
-      )}
-
-      {card.points.length > 0 && (
-        <ul className="card-points">
-          {card.points.map((pt, i) => (
-            <li key={i}>{pt}</li>
-          ))}
-        </ul>
-      )}
-
-      {card.links.length > 0 && (
-        <div className="card-links">
-          {card.links.map((lk, i) => (
-            <a
-              key={i}
-              href={lk.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="link-chip"
-            >
-              <ExternalLinkIcon />
-              <span>{lk.label}</span>
-            </a>
-          ))}
-        </div>
-      )}
-
-      <div className="card-footer-area">
-        {card.source && <div className="card-source">{card.source}</div>}
-
-        <button
-          type="button"
-          className={
-            ghostDone
-              ? 'btn-complete is-done-ghost'
-              : card.done
-                ? 'btn-restore'
-                : 'btn-complete'
-          }
-          onClick={onToggleDone ? () => onToggleDone(card) : undefined}
-          tabIndex={onToggleDone ? 0 : -1}
-        >
-          {ghostDone ? (
-            <>
-              <CheckIcon animated width={16} height={16} strokeWidth={2.2} />
-              <span>已完成</span>
-            </>
-          ) : card.done ? (
-            <>
-              <RestoreIcon />
-              <span>恢复为未完成</span>
-            </>
-          ) : (
-            <span>标记已完成</span>
-          )}
-        </button>
       </div>
     </>
   );
@@ -163,10 +248,16 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
     };
   }, []);
 
-  const triggerExit = (card: MergedCard, mode: ExitMode, startX = 0) => {
+  const triggerExit = (
+    card: MergedCard,
+    cardIndex: number,
+    total: number,
+    mode: ExitMode,
+    startX = 0,
+  ) => {
     if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
     exitSeqRef.current += 1;
-    setExiting({ key: exitSeqRef.current, card, mode, startX });
+    setExiting({ key: exitSeqRef.current, card, cardIndex, total, mode, startX });
     exitTimerRef.current = setTimeout(() => {
       setExiting(null);
     }, 310);
@@ -192,23 +283,27 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
 
   const safeIndex = Math.min(index, cards.length - 1);
   const card = cards[safeIndex];
+  const peekCard1 = cards[safeIndex + 1] ?? cards[safeIndex - 1] ?? null;
+  const peekCard2 = cards[safeIndex + 2] ?? null;
+  const peekTone1: CardVisualTone = peekCard1 ? getCardVisualTone(peekCard1) : 'normal';
+  const peekTone2: CardVisualTone = peekCard2 ? getCardVisualTone(peekCard2) : 'optional';
 
   const goPrev = (fromDragX = 0) => {
     if (safeIndex <= 0) return;
-    triggerExit(card, 'right', fromDragX);
+    triggerExit(card, safeIndex, cards.length, 'right', fromDragX);
     setEnterDir('prev');
     setIndex((i) => Math.max(0, i - 1));
   };
 
   const goNext = (fromDragX = 0) => {
     if (safeIndex >= cards.length - 1) return;
-    triggerExit(card, 'left', fromDragX);
+    triggerExit(card, safeIndex, cards.length, 'left', fromDragX);
     setEnterDir('next');
     setIndex((i) => Math.min(cards.length - 1, i + 1));
   };
 
   const handleToggleWithMotion = (target: MergedCard) => {
-    triggerExit(target, target.done ? 'restore' : 'complete', 0);
+    triggerExit(target, safeIndex, cards.length, target.done ? 'restore' : 'complete', 0);
     setEnterDir('rise');
     onToggleDone(target);
   };
@@ -262,7 +357,7 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
     const wasH = p.locked === 'h';
     const currentDrag = p.lastX;
     const dt = Math.max(16, performance.now() - p.startTime);
-    const velocity = currentDrag / dt; // px per ms
+    const velocity = currentDrag / dt;
     pointerRef.current = null;
     setIsDragging(false);
 
@@ -301,8 +396,12 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
     <section className="deck-stage">
       <div className={`deck-stack ${isDragging ? 'is-dragging' : ''}`} style={stackStyle}>
         <div className="deck-card-slot">
-          {cards.length > 2 && <div className="deck-backdrop deck-backdrop-2" aria-hidden="true" />}
-          {cards.length > 1 && <div className="deck-backdrop deck-backdrop-1" aria-hidden="true" />}
+          {cards.length > 2 && (
+            <div className="deck-backdrop deck-backdrop-2" data-tone={peekTone2} aria-hidden="true" />
+          )}
+          {cards.length > 1 && (
+            <div className="deck-backdrop deck-backdrop-1" data-tone={peekTone1} aria-hidden="true" />
+          )}
 
           <article
             key={card.id}
@@ -319,7 +418,12 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
             onPointerUp={finishPointer}
             onPointerCancel={finishPointer}
           >
-            <CardContent card={card} onToggleDone={handleToggleWithMotion} />
+            <CardContent
+              card={card}
+              cardIndex={safeIndex}
+              total={cards.length}
+              onToggleDone={handleToggleWithMotion}
+            />
           </article>
 
           {exiting && (
@@ -329,7 +433,12 @@ export function CardDeck({ cards, tab, onToggleDone }: CardDeckProps) {
               style={{ '--exit-start-x': `${exiting.startX}px` } as CSSProperties}
               aria-hidden="true"
             >
-              <CardContent card={exiting.card} ghostDone={exiting.mode === 'complete'} />
+              <CardContent
+                card={exiting.card}
+                cardIndex={exiting.cardIndex}
+                total={exiting.total}
+                ghostDone={exiting.mode === 'complete'}
+              />
             </article>
           )}
         </div>
