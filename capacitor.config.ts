@@ -5,7 +5,10 @@ const config: CapacitorConfig = {
   appName: '近期待办',
   webDir: 'dist',
   server: {
+    url: 'https://fategao.github.io/briefing-cards/',
     androidScheme: 'https',
+    cleartext: false,
+    allowNavigation: ['fategao.github.io', 'push.topicatlas.tech', 'gitee.com'],
   },
   android: {
     backgroundColor: '#f5f1e8',
