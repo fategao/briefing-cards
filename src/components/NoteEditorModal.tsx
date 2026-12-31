@@ -53,9 +53,9 @@ export function NoteEditorModal({
   };
 
   const targetOptions: Array<{ value: RemindTarget; label: string }> = [
-    { value: viewerRole, label: '提醒我' },
-    { value: otherRole, label: '提醒TA' },
-    { value: 'both', label: '共同提醒' },
+    { value: viewerRole, label: '我' },
+    { value: otherRole, label: 'TA' },
+    { value: 'both', label: '共同' },
   ];
 
   return (
@@ -121,10 +121,9 @@ export function NoteEditorModal({
             />
           </label>
 
-          <DateTimePicker value={remindLocal} onChange={setRemindLocal} />
-
-          {remindLocal && (
-            <div className="remind-target-row" role="group" aria-label="提醒对象">
+          <div className="field">
+            <span>{remindLocal ? '归属与提醒对象' : '归属'}</span>
+            <div className="remind-target-row" role="group" aria-label="归属与提醒对象">
               {targetOptions.map((opt) => (
                 <button
                   key={opt.value}
@@ -137,7 +136,9 @@ export function NoteEditorModal({
                 </button>
               ))}
             </div>
-          )}
+          </div>
+
+          <DateTimePicker value={remindLocal} onChange={setRemindLocal} />
 
           {error && <div className="setup-error">{error}</div>}
 

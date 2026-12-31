@@ -5,8 +5,9 @@ export function resolveNoteBadgeRole(
 ): 'me' | 'partner' | 'both' {
   const ownerRole: PersonRole = note.owner === 'partner' ? 'partner' : 'me';
   const target: RemindTarget = note.remind_to ?? ownerRole;
-  if (target === 'both' && note.remind_at) return 'both';
-  if (note.remind_at && (target === 'me' || target === 'partner')) return target;
+  if (target === 'both' || target === 'me' || target === 'partner') {
+    return target;
+  }
   return ownerRole;
 }
 

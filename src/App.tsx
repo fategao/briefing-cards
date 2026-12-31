@@ -435,7 +435,7 @@ export function App() {
     (draft: { title: string; body: string; remind_at: string | null; remind_to: RemindTarget }) => {
       const nowIso = new Date().toISOString();
       const resolvedOwner: PersonRole =
-        draft.remind_at && (draft.remind_to === 'me' || draft.remind_to === 'partner')
+        draft.remind_to === 'me' || draft.remind_to === 'partner'
           ? draft.remind_to
           : editingNote?.owner ?? viewerRole;
       const nextNote: QuickNote = editingNote
