@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mergeNotes, NoteSyncQueue, sortQuickNotes } from './notes';
+import { mergeNotes, NoteSyncQueue, resolveNoteBadgeRole, sortQuickNotes } from './notes';
 import { formatRemindBadge, fromDateTimeLocalValue, toDateTimeLocalValue } from './reminders';
 import type { NotesDocument, QuickNote } from '../types';
 
@@ -105,5 +105,30 @@ describe('reminders formatting', () => {
     expect(fromDateTimeLocalValue('2026-12-30T20:15')).toBe('2026-12-30T20:15:00+08:00');
     expect(toDateTimeLocalValue('2026-12-30T20:15:00+08:00')).toBe('2026-12-30T20:15');
     expect(fromDateTimeLocalValue('')).toBeNull();
+  });
+
+  it('resolves note badge role consistently with or without reminder time', () => {
+    expect(resolveNoteBadgeRole({ owner: 'me', remind_at: null, remind_to: 'partner' })).toBe('partner');
+    expect(resolveNoteBadgeRole({ owner: 'partner', remind_at: null, remind_to: 'both' })).toBe('both');
+    expect(resolveNoteBadgeRole({ owner: 'me', remind_at: '2026-12-30T20:00:00+08:00', remind_to: 'partner' })).toBe('partner');
+    expect(resolveNoteBadgeRole({ owner: 'partner', remind_at: null })).toBe('partner');
+    expect(resolveNoteBadgeRole({ remind_at: null })).toBe('me');
+  });
+
+  it('preserves owner and remind_to across mergeNotes toggle/undo updates', () => {
+    const partnerNote: QuickNote = {
+      ...BASE_NOTE,
+      id: 'c0ffee01',
+      owner: 'partner',
+      remind_to: 'both',
+      done: false,
+    };
+    const merged = mergeNotes({ schema_version: 1, updated_at: partnerNote.updated_at, notes: [partnerNote] }, {});
+    const { pending_sync: _ignored, ...snapshot } = merged[0];
+    const toggled: QuickNote = { ...snapshot, done: true, updated_at: '2026-12-30T11:00:00Z' };
+    const after = mergeNotes({ schema_version: 1, updated_at: partnerNote.updated_at, notes: [partnerNote] }, { [toggled.id]: toggled });
+    expect(after[0].done).toBe(true);
+    expect(after[0].owner).toBe('partner');
+    expect(after[0].remind_to).toBe('both');
   });
 });

@@ -176,6 +176,18 @@ async function main() {
     const notesAfterAdd = await page.locator('.note-card').count();
     assert(notesAfterAdd === 3, `expected 3 open notes after add, got ${notesAfterAdd}`);
 
+    // Create a no-reminder note assigned directly to TA, verify it shows under TA filter
+    await page.click('.fab-add');
+    await page.fill('.sheet-input-sans', '顺手帮TA拿充电器');
+    await page.click('.remind-target-row .rem-chip:has-text("TA")');
+    await page.click('.sheet-actions .btn-primary');
+    await page.waitForTimeout(260);
+    await page.click('.owner-filter-chip:has-text("TA")');
+    await page.waitForTimeout(180);
+    const taText = await page.textContent('.list-stage');
+    assert(taText && taText.includes('顺手帮TA拿充电器'), 'expected no-reminder TA note to appear under TA filter');
+    await page.click('.owner-filter-chip:has-text("全部")');
+
     // 3. Default first-run Setup view
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
     assert(await page.isVisible('.setup-card'), 'setup card not visible on fresh launch');
