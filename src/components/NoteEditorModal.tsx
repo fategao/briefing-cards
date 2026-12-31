@@ -110,7 +110,6 @@ export function NoteEditorModal({
                 setTitle(e.target.value);
                 if (error) setError('');
               }}
-              autoFocus
             />
           </label>
 

@@ -155,6 +155,8 @@ async function main() {
     // Open + quick composer, verify collapsed state first, then expand minimalist Wheel DateTimePicker
     await page.click('.fab-add');
     assert(await page.isVisible('.sheet-modal'), 'note editor modal did not open');
+    const titleAutoFocused = await page.evaluate(() => document.activeElement?.classList.contains('sheet-input-sans') ?? false);
+    assert(!titleAutoFocused, 'note title input should not auto-focus on modal open');
     assert((await page.locator('input[type="datetime-local"]').count()) === 0, 'expected 0 native datetime-local inputs');
     assert((await page.locator('.btn-ics-save').count()) === 0, 'expected 0 redundant .ics save buttons');
     await page.fill('.sheet-input-sans', '顺手买一卷电工胶带');

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'briefing-cards-shell-v12';
+const CACHE_NAME = 'briefing-cards-shell-v13';
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
