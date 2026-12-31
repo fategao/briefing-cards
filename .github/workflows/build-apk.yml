@@ -24,13 +24,18 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install dependencies
         run: npm ci
@@ -41,7 +46,13 @@ jobs:
           BASE_PATH: './'
 
       - name: Sync Capacitor Android project
-        run: npx cap sync android
+        run: |
+          mkdir -p android/app/src/main/assets android/app/src/main/res/xml
+          if ! npx cap sync android; then
+            echo "=== CAP SYNC FAILED ==="
+            npx cap doctor || true
+            exit 1
+          fi
 
       - name: Build debug APK
         working-directory: android
