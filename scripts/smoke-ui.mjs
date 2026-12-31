@@ -147,28 +147,29 @@ async function main() {
     await page.waitForTimeout(380);
     const initialNotes = await page.locator('.note-card').count();
     assert(initialNotes === 2, `expected 2 open demo notes, got ${initialNotes}`);
-    assert((await page.locator('.ics-chip-btn').count()) >= 1, 'expected .ics calendar button on scheduled note');
+    assert((await page.locator('.ics-chip-btn').count()) === 0, 'expected 0 redundant .ics calendar buttons');
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'smoke_notes.png') });
     }
 
-    // Open + quick composer, verify custom archival DateTimePicker (zero native datetime-local)
+    // Open + quick composer, verify collapsed state first, then expand minimalist Wheel DateTimePicker
     await page.click('.fab-add');
     assert(await page.isVisible('.sheet-modal'), 'note editor modal did not open');
-    const nativeDtCount = await page.locator('input[type="datetime-local"]').count();
-    assert(nativeDtCount === 0, `expected 0 native datetime-local inputs, got ${nativeDtCount}`);
-    assert((await page.locator('.dtp-day-tile').count()) === 7, 'expected 7 day tiles in custom DateTimePicker');
+    assert((await page.locator('input[type="datetime-local"]').count()) === 0, 'expected 0 native datetime-local inputs');
+    assert((await page.locator('.btn-ics-save').count()) === 0, 'expected 0 redundant .ics save buttons');
     await page.fill('.sheet-input-sans', '顺手买一卷电工胶带');
-    await page.click('.dtp-day-tile:nth-child(2)');
-    await page.click('.dtp-time-chip:has-text("20:00")');
-    await page.click('.dtp-cal-toggle');
-    assert(await page.isVisible('.dtp-calendar'), 'custom mini calendar did not open');
     if (screenshotDir) {
-      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor_cal.png') });
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor_collapsed.png') });
     }
-    await page.click('.dtp-cal-toggle');
+    await page.click('.rem-chip.is-custom');
+    assert(await page.isVisible('.rem-studio'), 'custom wheel studio did not expand');
+    assert((await page.locator('.rem-day-cell').count()) === 7, 'expected 7 day cells in custom date strip');
+    await page.click('.rem-day-cell:nth-child(2)');
+    await page.click('.wheel-col[aria-label="小时"] .wheel-item:has-text("20")');
+    await page.click('.wheel-col[aria-label="分钟"] .wheel-item:has-text("00")');
+    await page.waitForTimeout(260);
     if (screenshotDir) {
-      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor.png') });
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor_wheel.png') });
     }
     await page.click('.sheet-actions .btn-primary');
     await page.waitForTimeout(260);

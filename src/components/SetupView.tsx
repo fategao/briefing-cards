@@ -6,11 +6,25 @@ import { SetupBrandMark } from './Icons';
 
 interface SetupViewProps {
   initialConfig: Partial<GiteeConfig> | null;
+  pushAvailable?: boolean;
+  pushSubscribed?: boolean;
+  pushBusy?: boolean;
+  onEnablePush?: () => Promise<{ ok: boolean; message: string }>;
+  onTestPush?: () => Promise<{ ok: boolean; message: string }>;
   onSave: (cfg: GiteeConfig) => void;
   onCancel?: () => void;
 }
 
-export function SetupView({ initialConfig, onSave, onCancel }: SetupViewProps) {
+export function SetupView({
+  initialConfig,
+  pushAvailable = false,
+  pushSubscribed = false,
+  pushBusy = false,
+  onEnablePush,
+  onTestPush,
+  onSave,
+  onCancel,
+}: SetupViewProps) {
   const [owner, setOwner] = useState(initialConfig?.owner ?? 'ghostwfdaefd');
   const [repo, setRepo] = useState(initialConfig?.repo ?? 'wiki');
   const [branch, setBranch] = useState(initialConfig?.branch ?? 'cards-data');
@@ -18,6 +32,7 @@ export function SetupView({ initialConfig, onSave, onCancel }: SetupViewProps) {
   const [quickImport, setQuickImport] = useState('');
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
+  const [pushFeedback, setPushFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const applyQuickImport = (raw: string) => {
     setQuickImport(raw);
@@ -57,6 +72,16 @@ export function SetupView({ initialConfig, onSave, onCancel }: SetupViewProps) {
       return;
     }
     onSave(cfg);
+  };
+
+  const handlePushAction = async () => {
+    setPushFeedback(null);
+    const fn = pushSubscribed ? onTestPush : onEnablePush;
+    if (!fn) return;
+    const res = await fn();
+    if (res.message) {
+      setPushFeedback({ ok: res.ok, text: res.message });
+    }
   };
 
   return (
@@ -116,6 +141,32 @@ export function SetupView({ initialConfig, onSave, onCancel }: SetupViewProps) {
           </label>
 
           {error && <div className="setup-error">{error}</div>}
+
+          {onCancel && pushAvailable && (
+            <div className="setup-push-box">
+              <div className="setup-push-row">
+                <div className="push-bar-info">
+                  <span className={`push-dot ${pushSubscribed ? 'is-on' : ''}`} aria-hidden="true" />
+                  <span className="push-bar-text">
+                    {pushSubscribed ? 'Edge 后台推送已开启' : 'Edge 后台推送未开启'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`push-bar-btn ${pushSubscribed ? 'is-secondary' : ''}`}
+                  onClick={() => void handlePushAction()}
+                  disabled={pushBusy}
+                >
+                  {pushBusy ? '处理中…' : pushSubscribed ? '测试推送' : '一键开启'}
+                </button>
+              </div>
+              {pushFeedback && (
+                <div className={pushFeedback.ok ? 'setup-push-ok' : 'push-bar-error'}>
+                  {pushFeedback.text}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="setup-actions">
             <button type="submit" className="btn-primary" disabled={testing}>

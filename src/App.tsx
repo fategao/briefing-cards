@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { CardList } from './components/CardList';
 import {
-  BellIcon,
   InboxIcon,
   NoteIcon,
   PlusIcon,
@@ -30,7 +29,6 @@ import {
   subscribeWebPush,
   syncReminderToWorker,
 } from './lib/push';
-import { downloadNoteIcs } from './lib/reminders';
 import {
   CheckSyncQueue,
   filterCardsByTab,
@@ -60,7 +58,6 @@ const STORAGE_KEYS = {
   pending: 'briefing_cards_pending_v1',
   notesDoc: 'briefing_cards_notes_v1',
   pendingNotes: 'briefing_cards_pending_notes_v1',
-  firedReminders: 'briefing_cards_fired_rem_v1',
   space: 'briefing_cards_space_v1',
   pushConfig: 'briefing_cards_push_cfg_v1',
 } as const;
@@ -126,11 +123,6 @@ function triggerHaptic(): void {
   }
 }
 
-function getNotificationPermission(): NotificationPermission | 'unsupported' {
-  if (typeof window === 'undefined' || typeof Notification === 'undefined') return 'unsupported';
-  return Notification.permission;
-}
-
 type ToastInput =
   | { kind: 'card'; cardId: string; previousDone: boolean; message: string }
   | { kind: 'note'; previousNote: QuickNote; message: string }
@@ -170,11 +162,7 @@ export function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<QuickNote | null>(null);
 
-  // Reminder & background push state
-  const [dueAlertNote, setDueAlertNote] = useState<MergedNote | null>(null);
-  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
-    getNotificationPermission(),
-  );
+  // Background push state
   const [pushConfig, setPushConfig] = useState<PushWorkerConfig | null>(() =>
     demo ? null : readStorage<PushWorkerConfig | null>(STORAGE_KEYS.pushConfig, null),
   );
@@ -214,7 +202,6 @@ export function App() {
   );
   const openNotes = useMemo(() => allNotes.filter((n) => !n.done), [allNotes]);
   const doneNotes = useMemo(() => allNotes.filter((n) => n.done), [allNotes]);
-  const hasScheduledNote = useMemo(() => openNotes.some((n) => Boolean(n.remind_at)), [openNotes]);
 
   useEffect(() => {
     activeIdsRef.current = new Set((feed?.cards ?? []).map((c) => c.id));
@@ -376,45 +363,6 @@ export function App() {
     };
   }, [config, demo, refreshFromRemote]);
 
-  // Foreground / active-tab due reminder checker (every 15s)
-  useEffect(() => {
-    if (showSetup) return;
-    const checkDue = () => {
-      const nowMs = Date.now();
-      const fired = readStorage<Record<string, number>>(STORAGE_KEYS.firedReminders, {});
-      let changed = false;
-      for (const note of openNotes) {
-        if (!note.remind_at) continue;
-        const targetMs = Date.parse(note.remind_at);
-        if (Number.isNaN(targetMs) || targetMs > nowMs) continue;
-        const fireKey = `${note.id}@${note.remind_at}`;
-        if (fired[fireKey]) continue;
-
-        fired[fireKey] = nowMs;
-        changed = true;
-        setDueAlertNote(note);
-        triggerHaptic();
-        try {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification('随记提醒', {
-              body: note.body ? `${note.title} — ${note.body}` : note.title,
-              tag: fireKey,
-            });
-          }
-        } catch {
-          // Ignore Notification constructor errors in restricted WebViews.
-        }
-        break;
-      }
-      if (changed) {
-        writeStorage(STORAGE_KEYS.firedReminders, fired);
-      }
-    };
-    checkDue();
-    const timer = setInterval(checkDue, 15_000);
-    return () => clearInterval(timer);
-  }, [openNotes, showSetup]);
-
   const showToast = useCallback((next: ToastInput) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastSeqRef.current += 1;
@@ -466,7 +414,7 @@ export function App() {
   );
 
   const handleSaveNote = useCallback(
-    (draft: { title: string; body: string; remind_at: string | null }, alsoDownloadIcs: boolean) => {
+    (draft: { title: string; body: string; remind_at: string | null }) => {
       const nowIso = new Date().toISOString();
       const nextNote: QuickNote = editingNote
         ? {
@@ -492,17 +440,9 @@ export function App() {
       setEditorOpen(false);
       setEditingNote(null);
 
-      if (alsoDownloadIcs && nextNote.remind_at) {
-        try {
-          downloadNoteIcs(nextNote);
-        } catch {
-          // Ignore ICS download errors in headless contexts.
-        }
-      }
-
       showToast({
         kind: 'info',
-        message: alsoDownloadIcs ? '已保存并导出日历提醒' : editingNote ? '随记已更新' : '已记下一条随记',
+        message: editingNote ? '随记已更新' : '已记下一条随记',
       });
     },
     [commitNoteMutation, editingNote, showToast],
@@ -528,16 +468,13 @@ export function App() {
       };
       triggerHaptic();
       commitNoteMutation(updated);
-      if (dueAlertNote?.id === note.id && updated.done) {
-        setDueAlertNote(null);
-      }
       showToast({
         kind: 'note',
         previousNote: prevSnapshot,
         message: updated.done ? '随记已标记完成' : '随记已恢复为待办',
       });
     },
-    [commitNoteMutation, dueAlertNote, showToast],
+    [commitNoteMutation, showToast],
   );
 
   const handleDeleteNote = useCallback(
@@ -547,16 +484,13 @@ export function App() {
       commitNoteMutation({ ...note, deleted: true, updated_at: nowIso });
       setEditorOpen(false);
       setEditingNote(null);
-      if (dueAlertNote?.id === note.id) {
-        setDueAlertNote(null);
-      }
       showToast({
         kind: 'note',
         previousNote: prevSnapshot,
         message: '已删除随记',
       });
     },
-    [commitNoteMutation, dueAlertNote, showToast],
+    [commitNoteMutation, showToast],
   );
 
   const handleUndo = useCallback(() => {
@@ -579,21 +513,8 @@ export function App() {
     setToast(null);
   }, [checkQueue, commitNoteMutation, demo, toast]);
 
-  const handleRequestNotification = async () => {
-    if (typeof Notification === 'undefined') return;
-    try {
-      const res = await Notification.requestPermission();
-      setNotifPerm(res);
-      if (res === 'granted') {
-        showToast({ kind: 'info', message: '网页提醒通知已开启' });
-      }
-    } catch {
-      // Ignore permission errors.
-    }
-  };
-
-  const handleEnableBackgroundPush = async () => {
-    if (!pushConfig || pushBusy) return;
+  const handleEnableBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!pushConfig || pushBusy) return { ok: false, message: '' };
     setPushBusy(true);
     setPushError('');
     try {
@@ -602,36 +523,42 @@ export function App() {
         const msg = res.error || '后台推送开启失败';
         setPushError(msg);
         showToast({ kind: 'info', message: msg });
-        return;
+        return { ok: false, message: msg };
       }
       setPushSubscribed(true);
       setPushError('');
-      setNotifPerm('granted');
-      // Sync existing scheduled open notes to Cloudflare Worker
       const scheduled = openNotes.filter((n) => Boolean(n.remind_at) && !n.done && !n.deleted);
       await Promise.all(scheduled.map((n) => syncReminderToWorker(pushConfig, n).catch(() => undefined)));
-      showToast({ kind: 'info', message: '后台推送已开启，退出 Edge 也会到点提醒' });
+      const okMsg = '后台推送已开启，退出 Edge 也会到点提醒';
+      showToast({ kind: 'info', message: okMsg });
+      return { ok: true, message: okMsg };
     } catch (err) {
       const msg = err instanceof Error ? err.message : '后台推送开启失败';
       setPushError(msg);
       showToast({ kind: 'info', message: msg });
+      return { ok: false, message: msg };
     } finally {
       setPushBusy(false);
     }
   };
 
-  const handleTestBackgroundPush = async () => {
-    if (!pushConfig || pushBusy) return;
+  const handleTestBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!pushConfig || pushBusy) return { ok: false, message: '' };
     setPushBusy(true);
     try {
       const res = await sendTestPush(pushConfig);
       if (res.ok) {
-        showToast({ kind: 'info', message: '测试通知已发送，请查看手机通知栏' });
-      } else {
-        showToast({ kind: 'info', message: res.error ? `发送失败（${res.error}）` : '暂无已订阅设备，请先开启后台推送' });
+        const msg = '测试通知已发送，请查看手机通知栏';
+        showToast({ kind: 'info', message: msg });
+        return { ok: true, message: msg };
       }
+      const msg = res.error ? `发送失败（${res.error}）` : '暂无已订阅设备，请先开启后台推送';
+      showToast({ kind: 'info', message: msg });
+      return { ok: false, message: msg };
     } catch (err) {
-      showToast({ kind: 'info', message: err instanceof Error ? err.message : '发送测试通知失败' });
+      const msg = err instanceof Error ? err.message : '发送测试通知失败';
+      showToast({ kind: 'info', message: msg });
+      return { ok: false, message: msg };
     } finally {
       setPushBusy(false);
     }
@@ -646,6 +573,11 @@ export function App() {
     return (
       <SetupView
         initialConfig={config}
+        pushAvailable={Boolean(pushConfig && isWebPushSupported())}
+        pushSubscribed={pushSubscribed}
+        pushBusy={pushBusy}
+        onEnablePush={handleEnableBackgroundPush}
+        onTestPush={handleTestBackgroundPush}
         onSave={(cfg) => {
           writeStorage(STORAGE_KEYS.config, cfg);
           setConfig(cfg);
@@ -702,17 +634,6 @@ export function App() {
               待同步 {pendingCount}
             </button>
           )}
-          {space === 'notes' && hasScheduledNote && notifPerm === 'default' && (
-            <button
-              type="button"
-              className="notif-chip"
-              onClick={() => void handleRequestNotification()}
-              title="允许浏览器到点弹提醒"
-            >
-              <BellIcon width={13} height={13} />
-              <span>开通知</span>
-            </button>
-          )}
           <button
             type="button"
             className="icon-btn"
@@ -737,34 +658,6 @@ export function App() {
         </div>
       </header>
 
-      {dueAlertNote && (
-        <div className="reminder-alert" role="alert">
-          <div className="reminder-alert-main">
-            <span className="reminder-alert-label">
-              <BellIcon width={13} height={13} />
-              到点提醒
-            </span>
-            <strong className="reminder-alert-title">{dueAlertNote.title}</strong>
-          </div>
-          <div className="reminder-alert-actions">
-            <button
-              type="button"
-              className="reminder-btn-done"
-              onClick={() => handleToggleNoteDone(dueAlertNote)}
-            >
-              完成
-            </button>
-            <button
-              type="button"
-              className="reminder-btn-dismiss"
-              onClick={() => setDueAlertNote(null)}
-            >
-              知道了
-            </button>
-          </div>
-        </div>
-      )}
-
       {syncError && (
         <div className="error-strip" role="alert">
           <span>{syncError}</span>
@@ -776,34 +669,21 @@ export function App() {
 
       {space === 'briefing' && <WarningBanner warnings={feed?.warnings ?? []} />}
 
-      {space === 'notes' && !demo && pushConfig && isWebPushSupported() && (
+      {space === 'notes' && !demo && pushConfig && isWebPushSupported() && !pushSubscribed && (
         <div className="push-bar-wrap">
-          <div className={`push-bar ${pushSubscribed ? 'is-ready' : ''}`}>
+          <div className="push-bar">
             <div className="push-bar-info">
-              <span className={`push-dot ${pushSubscribed ? 'is-on' : ''}`} aria-hidden="true" />
-              <span className="push-bar-text">
-                {pushSubscribed ? 'Edge 后台推送已开启' : '开启后台推送，退出 Edge 也能到点提醒'}
-              </span>
+              <span className="push-dot" aria-hidden="true" />
+              <span className="push-bar-text">开启后台推送，退出 Edge 也能到点提醒</span>
             </div>
-            {pushSubscribed ? (
-              <button
-                type="button"
-                className="push-bar-btn is-secondary"
-                onClick={() => void handleTestBackgroundPush()}
-                disabled={pushBusy}
-              >
-                {pushBusy ? '发送中…' : '测试推送'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="push-bar-btn"
-                onClick={() => void handleEnableBackgroundPush()}
-                disabled={pushBusy}
-              >
-                {pushBusy ? '连接中…' : '一键开启'}
-              </button>
-            )}
+            <button
+              type="button"
+              className="push-bar-btn"
+              onClick={() => void handleEnableBackgroundPush()}
+              disabled={pushBusy}
+            >
+              {pushBusy ? '连接中…' : '一键开启'}
+            </button>
           </div>
           {pushError && (
             <div className="push-bar-error" role="alert">

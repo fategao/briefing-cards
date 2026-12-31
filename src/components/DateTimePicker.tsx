@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getQuickReminderPresets } from '../lib/reminders';
+import { BellIcon, ChevronDownIcon } from './Icons';
 
 interface DateTimePickerProps {
   value: string; // "YYYY-MM-DDTHH:MM" or ""
@@ -7,13 +8,15 @@ interface DateTimePickerProps {
 }
 
 const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
-const QUICK_TIMES = ['08:30', '09:00', '12:00', '14:00', '18:00', '20:00', '21:30', '22:00'];
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const MINUTES = Array.from({ length: 60 }, (_, i) => i);
+const WHEEL_ITEM_H = 38;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function getShanghaiNowParts(): { year: number; month: number; day: number; hour: number; minute: number } {
+function getShanghaiNowParts() {
   const shanghaiMs = Date.now() + 8 * 60 * 60 * 1000;
   const d = new Date(shanghaiMs);
   return {
@@ -48,17 +51,88 @@ function addDaysYmd(baseYear: number, baseMonth: number, baseDay: number, delta:
 }
 
 function buildCalendarCells(year: number, month: number): Array<{ day: number | null; ymd: string }> {
-  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0=Sun..6=Sat
-  const offset = (firstDow + 6) % 7; // Monday-first
+  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const offset = (firstDow + 6) % 7;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const cells: Array<{ day: number | null; ymd: string }> = [];
   for (let i = 0; i < offset; i += 1) {
-    cells.push({ day: null, ymd: `pad-start-${i}` });
+    cells.push({ day: null, ymd: `pad-${i}` });
   }
   for (let d = 1; d <= daysInMonth; d += 1) {
     cells.push({ day: d, ymd: formatYmd(year, month, d) });
   }
   return cells;
+}
+
+interface WheelColumnProps {
+  items: number[];
+  selected: number;
+  label: string;
+  onSelect: (val: number) => void;
+}
+
+function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isProgrammaticRef = useRef(false);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const targetTop = selected * WHEEL_ITEM_H;
+    if (Math.abs(el.scrollTop - targetTop) > 2) {
+      isProgrammaticRef.current = true;
+      el.scrollTo({ top: targetTop, behavior: 'auto' });
+      const t = setTimeout(() => {
+        isProgrammaticRef.current = false;
+      }, 120);
+      return () => clearTimeout(t);
+    }
+  }, [selected]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const handleScroll = () => {
+    if (isProgrammaticRef.current) return;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      const el = listRef.current;
+      if (!el) return;
+      const idx = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ITEM_H)));
+      if (items[idx] !== selected) {
+        onSelect(items[idx]);
+      }
+    }, 60);
+  };
+
+  return (
+    <div className="wheel-col" role="listbox" aria-label={label} ref={listRef} onScroll={handleScroll}>
+      <div className="wheel-spacer" aria-hidden="true" />
+      {items.map((item) => {
+        const isActive = item === selected;
+        return (
+          <button
+            key={item}
+            type="button"
+            role="option"
+            aria-selected={isActive}
+            className={`wheel-item ${isActive ? 'is-active' : ''}`}
+            onClick={() => {
+              onSelect(item);
+              listRef.current?.scrollTo({ top: item * WHEEL_ITEM_H, behavior: 'smooth' });
+            }}
+          >
+            {pad2(item)}
+          </button>
+        );
+      })}
+      <div className="wheel-spacer" aria-hidden="true" />
+    </div>
+  );
 }
 
 export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
@@ -67,6 +141,7 @@ export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
   const presets = useMemo(() => getQuickReminderPresets(), []);
 
   const parsed = parseValue(value);
+  const [expanded, setExpanded] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [calYear, setCalYear] = useState(() => (parsed ? Number(parsed.date.slice(0, 4)) : now.year));
   const [calMonth, setCalMonth] = useState(() => (parsed ? Number(parsed.date.slice(5, 7)) : now.month));
@@ -83,32 +158,19 @@ export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
 
   const calendarCells = useMemo(() => buildCalendarCells(calYear, calMonth), [calYear, calMonth]);
 
-  const ensureDateTime = (nextDate?: string, nextHour?: number, nextMinute?: number) => {
-    const baseDate = nextDate ?? parsed?.date ?? todayYmd;
-    const baseHour = nextHour ?? parsed?.hour ?? ((now.hour + 1) % 24);
-    const baseMinute = nextMinute ?? parsed?.minute ?? 0;
-    const h = ((baseHour % 24) + 24) % 24;
-    const m = ((baseMinute % 60) + 60) % 60;
-    onChange(`${baseDate}T${pad2(h)}:${pad2(m)}`);
+  const activeDate = parsed?.date ?? todayYmd;
+  const activeHour = parsed?.hour ?? ((now.hour + 1) % 24);
+  const activeMinute = parsed?.minute ?? 0;
+
+  const commit = (date: string, hour: number, minute: number) => {
+    onChange(`${date}T${pad2(hour)}:${pad2(minute)}`);
   };
 
-  const stepHour = (delta: number) => {
-    const curH = parsed ? parsed.hour : (now.hour + 1) % 24;
-    const curM = parsed ? parsed.minute : 0;
-    ensureDateTime(parsed?.date ?? todayYmd, curH + delta, curM);
-  };
-
-  const stepMinute = (delta: number) => {
-    const curH = parsed ? parsed.hour : now.hour;
-    const curM = parsed ? parsed.minute : now.minute;
-    const total = curH * 60 + curM + delta;
-    const wrapped = ((total % (24 * 60)) + 24 * 60) % (24 * 60);
-    ensureDateTime(parsed?.date ?? todayYmd, Math.floor(wrapped / 60), wrapped % 60);
-  };
-
-  const selectQuickTime = (hm: string) => {
-    const [hStr, mStr] = hm.split(':');
-    ensureDateTime(parsed?.date ?? todayYmd, Number(hStr), Number(mStr));
+  const openCustom = () => {
+    if (!parsed) {
+      commit(todayYmd, (now.hour + 1) % 24, 0);
+    }
+    setExpanded((prev) => !prev);
   };
 
   const shiftMonth = (delta: number) => {
@@ -117,164 +179,174 @@ export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
     setCalMonth(next.getUTCMonth() + 1);
   };
 
-  const activeDate = parsed?.date ?? '';
-  const activeHm = parsed ? `${pad2(parsed.hour)}:${pad2(parsed.minute)}` : '';
-
   const summaryText = useMemo(() => {
-    if (!parsed) return '未设置提醒';
+    if (!parsed) return '';
     const match = sevenDays.find((d) => d.ymd === parsed.date);
-    const dayPrefix = match ? match.topLabel : `${parsed.date.slice(5)}`;
+    const dayPrefix = match ? match.topLabel : parsed.date.slice(5);
     return `${dayPrefix} ${pad2(parsed.hour)}:${pad2(parsed.minute)}`;
   }, [parsed, sevenDays]);
 
   return (
-    <div className="dtp-card" role="group" aria-label="提醒日期与时间选择">
-      <div className="dtp-head">
-        <span className={`dtp-summary ${parsed ? 'is-set' : ''}`}>{summaryText}</span>
-        {parsed && (
-          <button type="button" className="dtp-clear-btn" onClick={() => onChange('')}>
-            清除
-          </button>
+    <div className="rem-section" role="group" aria-label="提醒时间">
+      <div className="rem-header">
+        <span className="rem-label">
+          <BellIcon width={13} height={13} />
+          提醒时间
+        </span>
+
+        {parsed ? (
+          <div className="rem-selected-group">
+            <button
+              type="button"
+              className="rem-selected-pill"
+              onClick={() => setExpanded((e) => !e)}
+              aria-expanded={expanded}
+            >
+              <span>{summaryText}</span>
+              <ChevronDownIcon className={`rem-caret ${expanded ? 'is-open' : ''}`} width={13} height={13} />
+            </button>
+            <button
+              type="button"
+              className="rem-clear"
+              onClick={() => {
+                onChange('');
+                setExpanded(false);
+                setShowCalendar(false);
+              }}
+              aria-label="清除提醒"
+            >
+              ×
+            </button>
+          </div>
+        ) : (
+          <span className="rem-empty-hint">不提醒</span>
         )}
       </div>
 
-      {/* Quick Presets */}
-      <div className="preset-row">
+      {/* Compact single-row quick presets + custom trigger */}
+      <div className="rem-preset-bar">
         {presets.map((p) => (
           <button
             key={p.label}
             type="button"
-            className={`preset-chip ${value === p.value ? 'is-selected' : ''}`}
-            onClick={() => onChange(p.value)}
+            className={`rem-chip ${value === p.value ? 'is-selected' : ''}`}
+            onClick={() => {
+              onChange(p.value);
+              setExpanded(false);
+            }}
           >
             {p.label}
           </button>
         ))}
-      </div>
-
-      {/* 7-Day Date Strip */}
-      <div className="dtp-section-head">
-        <span className="dtp-section-label">日期</span>
         <button
           type="button"
-          className="dtp-cal-toggle"
-          onClick={() => setShowCalendar((s) => !s)}
-          aria-expanded={showCalendar}
+          className={`rem-chip is-custom ${expanded ? 'is-selected' : ''}`}
+          onClick={openCustom}
+          aria-expanded={expanded}
         >
-          {showCalendar ? '收起月历' : '选其他日期'}
+          自定义
         </button>
       </div>
 
-      <div className="dtp-day-strip" role="listbox" aria-label="近7天日期">
-        {sevenDays.map((d) => {
-          const selected = activeDate === d.ymd;
-          return (
-            <button
-              key={d.ymd}
-              type="button"
-              role="option"
-              aria-selected={selected}
-              className={`dtp-day-tile ${selected ? 'is-selected' : ''}`}
-              onClick={() => ensureDateTime(d.ymd)}
-            >
-              <span className="dtp-day-top">{d.topLabel}</span>
-              <span className="dtp-day-num">{pad2(d.day)}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {showCalendar && (
-        <div className="dtp-calendar">
-          <div className="dtp-cal-nav">
-            <button type="button" className="dtp-cal-arrow" onClick={() => shiftMonth(-1)} aria-label="上个月">
-              ‹
-            </button>
-            <span className="dtp-cal-month">
-              {calYear} 年 {pad2(calMonth)} 月
+      {/* Progressive Disclosure: Airy Date Bar + Smooth Wheel Picker */}
+      {expanded && (
+        <div className="rem-studio">
+          <div className="rem-date-head">
+            <span className="rem-month-tag">
+              {Number(activeDate.slice(5, 7))} 月
             </span>
-            <button type="button" className="dtp-cal-arrow" onClick={() => shiftMonth(1)} aria-label="下个月">
-              ›
+            <button
+              type="button"
+              className="rem-cal-btn"
+              onClick={() => setShowCalendar((s) => !s)}
+              aria-expanded={showCalendar}
+            >
+              {showCalendar ? '返回近7天' : '月历'}
             </button>
           </div>
-          <div className="dtp-cal-weekdays">
-            {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
-              <span key={w}>{w}</span>
-            ))}
-          </div>
-          <div className="dtp-cal-grid">
-            {calendarCells.map((cell) => {
-              if (cell.day === null) {
-                return <span key={cell.ymd} className="dtp-cal-empty" />;
-              }
-              const isSelected = activeDate === cell.ymd;
-              const isToday = cell.ymd === todayYmd;
-              const isPast = cell.ymd < todayYmd;
-              return (
-                <button
-                  key={cell.ymd}
-                  type="button"
-                  className={`dtp-cal-cell ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''} ${isPast ? 'is-past' : ''}`}
-                  onClick={() => {
-                    ensureDateTime(cell.ymd);
-                    setShowCalendar(false);
-                  }}
-                >
-                  {cell.day}
+
+          {!showCalendar ? (
+            <div className="rem-day-strip" role="listbox" aria-label="近7天日期">
+              {sevenDays.map((d) => {
+                const selected = activeDate === d.ymd;
+                return (
+                  <button
+                    key={d.ymd}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className={`rem-day-cell ${selected ? 'is-selected' : ''}`}
+                    onClick={() => commit(d.ymd, activeHour, activeMinute)}
+                  >
+                    <span className="rem-day-top">{d.topLabel}</span>
+                    <span className="rem-day-num">{pad2(d.day)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rem-calendar">
+              <div className="dtp-cal-nav">
+                <button type="button" className="dtp-cal-arrow" onClick={() => shiftMonth(-1)} aria-label="上个月">
+                  ‹
                 </button>
-              );
-            })}
+                <span className="dtp-cal-month">
+                  {calYear} 年 {pad2(calMonth)} 月
+                </span>
+                <button type="button" className="dtp-cal-arrow" onClick={() => shiftMonth(1)} aria-label="下个月">
+                  ›
+                </button>
+              </div>
+              <div className="dtp-cal-weekdays">
+                {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </div>
+              <div className="dtp-cal-grid">
+                {calendarCells.map((cell) => {
+                  if (cell.day === null) return <span key={cell.ymd} />;
+                  const isSelected = activeDate === cell.ymd;
+                  const isToday = cell.ymd === todayYmd;
+                  const isPast = cell.ymd < todayYmd;
+                  return (
+                    <button
+                      key={cell.ymd}
+                      type="button"
+                      className={`dtp-cal-cell ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''} ${isPast ? 'is-past' : ''}`}
+                      onClick={() => {
+                        commit(cell.ymd, activeHour, activeMinute);
+                        setShowCalendar(false);
+                      }}
+                    >
+                      {cell.day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Smooth iOS-style Scroll-Snap Wheel */}
+          <div className="wheel-stage" aria-label="滚动选择小时与分钟">
+            <div className="wheel-highlight" aria-hidden="true" />
+            <WheelColumn
+              items={HOURS}
+              selected={activeHour}
+              label="小时"
+              onSelect={(h) => commit(activeDate, h, activeMinute)}
+            />
+            <span className="wheel-colon" aria-hidden="true">
+              :
+            </span>
+            <WheelColumn
+              items={MINUTES}
+              selected={activeMinute}
+              label="分钟"
+              onSelect={(m) => commit(activeDate, activeHour, m)}
+            />
           </div>
         </div>
       )}
-
-      {/* Time Stepper + Quick Time Grid */}
-      <div className="dtp-section-head">
-        <span className="dtp-section-label">时间</span>
-      </div>
-
-      <div className="dtp-stepper-row">
-        <div className="dtp-stepper">
-          <button type="button" className="dtp-step-btn" onClick={() => stepHour(-1)} aria-label="减少一小时">
-            −
-          </button>
-          <span className="dtp-step-val" aria-label="小时">
-            {parsed ? pad2(parsed.hour) : '--'}
-          </span>
-          <button type="button" className="dtp-step-btn" onClick={() => stepHour(1)} aria-label="增加一小时">
-            +
-          </button>
-        </div>
-
-        <span className="dtp-colon" aria-hidden="true">
-          :
-        </span>
-
-        <div className="dtp-stepper">
-          <button type="button" className="dtp-step-btn" onClick={() => stepMinute(-1)} aria-label="减少一分钟">
-            −
-          </button>
-          <span className="dtp-step-val" aria-label="分钟">
-            {parsed ? pad2(parsed.minute) : '--'}
-          </span>
-          <button type="button" className="dtp-step-btn" onClick={() => stepMinute(1)} aria-label="增加一分钟">
-            +
-          </button>
-        </div>
-      </div>
-
-      <div className="dtp-time-grid">
-        {QUICK_TIMES.map((hm) => (
-          <button
-            key={hm}
-            type="button"
-            className={`dtp-time-chip ${activeHm === hm ? 'is-selected' : ''}`}
-            onClick={() => selectQuickTime(hm)}
-          >
-            {hm}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

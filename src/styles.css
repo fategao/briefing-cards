@@ -1923,32 +1923,6 @@ input:focus-visible,
   transform: scale(0.92);
 }
 
-/* One-Tap ICS Calendar Button on Scheduled Notes */
-.ics-chip-btn {
-  flex-shrink: 0;
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline);
-  background: var(--surface-low);
-  color: var(--ink);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
-}
-
-.ics-chip-btn:hover {
-  background: var(--surface-track);
-}
-
-.ics-chip-btn:active {
-  transform: scale(0.94);
-}
-
 /* Empty State Add Button */
 .btn-empty-add {
   margin-top: 16px;
@@ -1964,72 +1938,6 @@ input:focus-visible,
 
 .btn-empty-add:active {
   transform: scale(0.96);
-}
-
-/* Foreground Due Reminder Alert Banner */
-.reminder-alert {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 13px;
-  border-radius: var(--radius-md);
-  background: var(--risk-soft);
-  border: 1px solid var(--risk-border);
-  box-shadow: var(--shadow-row);
-  animation: surface-enter 260ms var(--ease-spring) both;
-}
-
-.reminder-alert-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.reminder-alert-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--risk-ink);
-}
-
-.reminder-alert-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reminder-alert-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.reminder-btn-done,
-.reminder-btn-dismiss {
-  border-radius: var(--radius-sm);
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.reminder-btn-done {
-  border: none;
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.reminder-btn-dismiss {
-  border: 1px solid var(--risk-border);
-  background: var(--surface);
-  color: var(--risk-ink);
 }
 
 /* Quick Note Composer Bottom Sheet */
@@ -2152,65 +2060,15 @@ input:focus-visible,
   box-shadow: 0 0 0 1px var(--primary);
 }
 
-.preset-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-
-.preset-chip {
-  border: 1px solid var(--hairline);
-  background: var(--surface-low);
-  color: var(--ink-secondary);
-  border-radius: var(--radius-pill);
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  transition: background var(--dur-press) ease, border-color var(--dur-press) ease, color var(--dur-press) ease;
-}
-
-.preset-chip.is-selected {
-  background: var(--success-soft);
-  border-color: var(--success-border);
-  color: var(--success-ink);
-  font-weight: 600;
-}
-
-.preset-chip.is-clear {
-  color: var(--ink-muted);
-  background: transparent;
-}
-
 .sheet-actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 4px;
-}
-
-.btn-ics-save {
-  width: 100%;
-  min-height: 44px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--success-border);
-  background: var(--success-soft);
-  color: var(--success-ink);
-  font-size: 13.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
-}
-
-.btn-ics-save:active {
-  transform: scale(0.985);
+  padding-top: 6px;
 }
 
 /* ==========================================================================
-   Background Push Status Strip & Custom Archival DateTimePicker (v6)
+   Background Push Bar & Settings Push Control
    ========================================================================== */
 
 .push-bar-wrap {
@@ -2241,11 +2099,6 @@ input:focus-visible,
   background: var(--surface);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-row);
-}
-
-.push-bar.is-ready {
-  background: #f6faf7;
-  border-color: var(--success-border);
 }
 
 .push-bar-info {
@@ -2302,65 +2155,173 @@ input:focus-visible,
   opacity: 0.6;
 }
 
-.dtp-card {
+.setup-push-box {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
-  background: var(--bg-canvas);
+  background: var(--surface-low);
   border: 1px solid var(--hairline);
 }
 
-.dtp-head {
+.setup-push-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
-.dtp-summary {
-  font-size: 13px;
+.setup-push-ok {
+  font-size: 12px;
+  color: var(--success-ink);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
+/* ==========================================================================
+   Minimalist Progressive Wheel DateTimePicker (v7)
+   ========================================================================== */
+
+.rem-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.rem-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+
+.rem-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
   font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.rem-empty-hint {
+  font-size: 12.5px;
+  color: var(--ink-subtle);
+}
+
+.rem-selected-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rem-selected-pill {
+  border: none;
+  background: var(--success-soft);
+  color: var(--primary);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform var(--dur-press) var(--ease-spring);
+}
+
+.rem-selected-pill:active {
+  transform: scale(0.96);
+}
+
+.rem-caret {
+  transition: transform 200ms var(--ease-spring);
+}
+
+.rem-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.rem-clear {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-low);
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rem-clear:active {
+  background: var(--surface-track);
+}
+
+.rem-preset-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rem-chip {
+  border: none;
+  background: var(--surface-low);
+  color: var(--ink-secondary);
+  border-radius: 10px;
+  padding: 8px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background var(--dur-press) ease,
+    color var(--dur-press) ease,
+    transform var(--dur-press) var(--ease-spring);
+}
+
+.rem-chip:active {
+  transform: scale(0.96);
+}
+
+.rem-chip.is-selected {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.rem-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px 12px;
+  border-radius: 16px;
+  background: #f7f4ec;
+  animation: surface-enter 220ms var(--ease-spring) both;
+}
+
+.rem-date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.rem-month-tag {
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.dtp-summary.is-set {
-  color: var(--primary);
-  font-weight: 600;
-}
-
-.dtp-clear-btn {
-  border: none;
-  background: transparent;
-  color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 6px;
-  border-radius: 6px;
-}
-
-.dtp-clear-btn:active {
-  background: var(--surface-track);
-}
-
-.dtp-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.dtp-section-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  letter-spacing: 0.02em;
-}
-
-.dtp-cal-toggle {
+.rem-cal-btn {
   border: none;
   background: transparent;
   color: var(--primary);
@@ -2369,61 +2330,58 @@ input:focus-visible,
   padding: 2px 4px;
 }
 
-.dtp-day-strip {
+.rem-day-strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 5px;
+  gap: 2px;
 }
 
-.dtp-day-tile {
-  border: 1px solid var(--hairline);
-  background: var(--surface);
-  border-radius: 10px;
+.rem-day-cell {
+  border: none;
+  background: transparent;
+  border-radius: 12px;
   padding: 7px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   color: var(--ink);
   transition:
     background var(--dur-press) ease,
-    border-color var(--dur-press) ease,
     color var(--dur-press) ease,
     transform var(--dur-press) var(--ease-spring);
 }
 
-.dtp-day-tile:active {
-  transform: scale(0.94);
+.rem-day-cell:active {
+  transform: scale(0.92);
 }
 
-.dtp-day-tile.is-selected {
+.rem-day-cell.is-selected {
   background: var(--primary);
-  border-color: var(--primary);
   color: #ffffff;
 }
 
-.dtp-day-top {
+.rem-day-top {
   font-size: 10.5px;
   font-weight: 500;
-  opacity: 0.78;
+  color: var(--ink-muted);
 }
 
-.dtp-day-tile.is-selected .dtp-day-top {
-  opacity: 0.92;
+.rem-day-cell.is-selected .rem-day-top {
+  color: rgba(255, 255, 255, 0.85);
 }
 
-.dtp-day-num {
-  font-size: 14px;
-  font-weight: 700;
+.rem-day-num {
+  font-size: 14.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.1;
 }
 
-.dtp-calendar {
-  padding: 10px;
-  border-radius: var(--radius-sm);
+.rem-calendar {
+  padding: 8px 6px;
+  border-radius: 12px;
   background: var(--surface);
-  border: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2439,7 +2397,7 @@ input:focus-visible,
   width: 28px;
   height: 28px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--hairline);
+  border: none;
   background: var(--surface-low);
   color: var(--ink);
   font-size: 16px;
@@ -2460,7 +2418,7 @@ input:focus-visible,
 .dtp-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  gap: 3px;
   text-align: center;
 }
 
@@ -2473,7 +2431,7 @@ input:focus-visible,
 .dtp-cal-cell {
   height: 30px;
   border: none;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--ink);
   font-size: 12.5px;
@@ -2482,14 +2440,13 @@ input:focus-visible,
 }
 
 .dtp-cal-cell.is-today {
-  border: 1px solid var(--primary);
   color: var(--primary);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .dtp-cal-cell.is-past {
   color: var(--ink-subtle);
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 .dtp-cal-cell.is-selected {
@@ -2498,86 +2455,84 @@ input:focus-visible,
   font-weight: 600;
 }
 
-.dtp-stepper-row {
+/* Smooth Scroll-Snap Time Wheel */
+.wheel-stage {
+  position: relative;
+  height: 114px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
+  border-top: 1px solid rgba(30, 28, 23, 0.06);
+  padding-top: 6px;
 }
 
-.dtp-stepper {
-  flex: 1;
+.wheel-highlight {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: calc(50% + 3px);
+  height: 38px;
+  transform: translateY(-50%);
+  border-radius: 11px;
+  background: rgba(30, 70, 57, 0.08);
+  pointer-events: none;
+}
+
+.wheel-col {
+  position: relative;
+  z-index: 1;
+  width: 68px;
+  height: 114px;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+}
+
+.wheel-col::-webkit-scrollbar {
+  display: none;
+}
+
+.wheel-spacer {
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.wheel-item {
+  width: 100%;
+  height: 38px;
+  border: none;
+  background: transparent;
+  scroll-snap-align: center;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 5px 6px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-}
-
-.dtp-step-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-low);
-  color: var(--ink);
+  justify-content: center;
+  font-family: var(--font-mono);
   font-size: 18px;
   font-weight: 500;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform var(--dur-press) var(--ease-spring), background var(--dur-press) ease;
+  color: var(--ink-subtle);
+  font-variant-numeric: tabular-nums;
+  transition: color 140ms ease, transform 140ms ease;
 }
 
-.dtp-step-btn:active {
-  transform: scale(0.92);
-  background: var(--surface-track);
+.wheel-item.is-active {
+  color: var(--primary);
+  font-size: 21px;
+  font-weight: 700;
 }
 
-.dtp-step-val {
+.wheel-colon {
+  position: relative;
+  z-index: 1;
   font-family: var(--font-mono);
   font-size: 20px;
   font-weight: 700;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  min-width: 32px;
-  text-align: center;
-}
-
-.dtp-colon {
-  font-family: var(--font-mono);
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ink-muted);
-}
-
-.dtp-time-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.dtp-time-chip {
-  border: 1px solid var(--hairline);
-  background: var(--surface);
-  color: var(--ink-secondary);
-  border-radius: 8px;
-  padding: 6px 4px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  transition: background var(--dur-press) ease, border-color var(--dur-press) ease, color var(--dur-press) ease;
-}
-
-.dtp-time-chip.is-selected {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #ffffff;
-  font-weight: 600;
+  color: var(--primary);
+  opacity: 0.7;
+  padding-bottom: 2px;
 }
 
 /* ==========================================================================

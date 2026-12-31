@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
-import { downloadNoteIcs, formatRemindBadge } from '../lib/reminders';
+import { formatRemindBadge } from '../lib/reminders';
 import type { MergedNote, NotesTab } from '../types';
-import { BellIcon, CalendarPlusIcon, CheckIcon, SparkleDoneIcon } from './Icons';
+import { BellIcon, CheckIcon, SparkleDoneIcon } from './Icons';
 
 interface NotesViewProps {
   notes: MergedNote[];
@@ -99,19 +99,6 @@ export function NotesView({ notes, tab, onToggleDone, onEdit, onOpenNew }: Notes
                 <h3 className="list-card-title">{note.title}</h3>
                 {note.body && <p className="list-card-preview">{note.body}</p>}
               </div>
-
-              {note.remind_at && !note.done && (
-                <button
-                  type="button"
-                  className="ics-chip-btn"
-                  onClick={() => downloadNoteIcs(note)}
-                  aria-label={`写入手机日历：${note.title}`}
-                  title="写入手机日历提醒"
-                >
-                  <CalendarPlusIcon width={14} height={14} />
-                  <span>日历</span>
-                </button>
-              )}
             </div>
           </article>
         );

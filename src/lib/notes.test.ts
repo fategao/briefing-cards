@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mergeNotes, NoteSyncQueue, sortQuickNotes } from './notes';
-import { buildNoteIcs, formatRemindBadge, fromDateTimeLocalValue, toDateTimeLocalValue } from './reminders';
+import { formatRemindBadge, fromDateTimeLocalValue, toDateTimeLocalValue } from './reminders';
 import type { NotesDocument, QuickNote } from '../types';
 
 const BASE_NOTE: QuickNote = {
@@ -81,7 +81,7 @@ describe('mergeNotes & sortQuickNotes', () => {
   });
 });
 
-describe('reminders & ICS builder', () => {
+describe('reminders formatting', () => {
   it('formats due, today, and upcoming reminder badges in Asia/Shanghai', () => {
     const now = new Date('2026-12-30T12:00:00+08:00');
     expect(formatRemindBadge('2026-12-30T11:30:00+08:00', now)).toEqual({
@@ -105,17 +105,5 @@ describe('reminders & ICS builder', () => {
     expect(fromDateTimeLocalValue('2026-12-30T20:15')).toBe('2026-12-30T20:15:00+08:00');
     expect(toDateTimeLocalValue('2026-12-30T20:15:00+08:00')).toBe('2026-12-30T20:15');
     expect(fromDateTimeLocalValue('')).toBeNull();
-  });
-
-  it('builds valid RFC 5545 ICS with UTC DTSTART and VALARM', () => {
-    const ics = buildNoteIcs(BASE_NOTE, new Date('2026-12-30T10:00:00Z'));
-    expect(ics).toContain('BEGIN:VCALENDAR\r\n');
-    expect(ics).toContain('UID:briefing-note-a1b2c3d4@local\r\n');
-    // 2026-12-30 20:00 +08:00 == 12:00Z
-    expect(ics).toContain('DTSTART:20261230T120000Z\r\n');
-    expect(ics).toContain('DTEND:20261230T121500Z\r\n');
-    expect(ics).toContain('SUMMARY:今晚提交材料\r\n');
-    expect(ics).toContain('DESCRIPTION:附扫描件\\n发助教邮箱\r\n');
-    expect(ics).toContain('TRIGGER:PT0M\r\n');
   });
 });

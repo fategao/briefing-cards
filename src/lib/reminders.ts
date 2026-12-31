@@ -1,5 +1,3 @@
-import type { QuickNote } from '../types';
-
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -89,15 +87,16 @@ export function getQuickReminderPresets(now: Date = new Date()): Array<{ label: 
       label: '30分钟后',
       value: `${in30.year}-${pad2(in30.month)}-${pad2(in30.day)}T${pad2(in30.hour)}:${pad2(in30.minute)}`,
     },
-    {
-      label: '1小时后',
-      value: `${in60.year}-${pad2(in60.month)}-${pad2(in60.day)}T${pad2(in60.hour)}:${pad2(in60.minute)}`,
-    },
   ];
   if (today.hour < 20) {
     presets.push({
       label: '今晚 20:00',
       value: `${today.year}-${pad2(today.month)}-${pad2(today.day)}T20:00`,
+    });
+  } else {
+    presets.push({
+      label: '1小时后',
+      value: `${in60.year}-${pad2(in60.month)}-${pad2(in60.day)}T${pad2(in60.hour)}:${pad2(in60.minute)}`,
     });
   }
   presets.push({
@@ -105,71 +104,4 @@ export function getQuickReminderPresets(now: Date = new Date()): Array<{ label: 
     value: `${tomorrow.year}-${pad2(tomorrow.month)}-${pad2(tomorrow.day)}T09:00`,
   });
   return presets;
-}
-
-function escapeIcsText(text: string): string {
-  return text
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
-}
-
-function formatIcsUtc(ms: number): string {
-  const d = new Date(ms);
-  return (
-    `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}` +
-    `T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}Z`
-  );
-}
-
-export function buildNoteIcs(note: Pick<QuickNote, 'id' | 'title' | 'body' | 'remind_at'>, now: Date = new Date()): string {
-  if (!note.remind_at) {
-    throw new Error('Cannot build ICS without remind_at');
-  }
-  const startMs = Date.parse(note.remind_at);
-  if (Number.isNaN(startMs)) {
-    throw new Error(`Invalid remind_at timestamp: ${note.remind_at}`);
-  }
-  const endMs = startMs + 15 * 60 * 1000;
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//BriefingCards//QuickNotes//CN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    'BEGIN:VEVENT',
-    `UID:briefing-note-${note.id}@local`,
-    `DTSTAMP:${formatIcsUtc(now.getTime())}`,
-    `DTSTART:${formatIcsUtc(startMs)}`,
-    `DTEND:${formatIcsUtc(endMs)}`,
-    `SUMMARY:${escapeIcsText(note.title)}`,
-  ];
-  if (note.body.trim()) {
-    lines.push(`DESCRIPTION:${escapeIcsText(note.body.trim())}`);
-  }
-  lines.push(
-    'BEGIN:VALARM',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeIcsText(note.title)}`,
-    'TRIGGER:PT0M',
-    'END:VALARM',
-    'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  );
-  return lines.join('\r\n');
-}
-
-export function downloadNoteIcs(note: QuickNote): void {
-  const ics = buildNoteIcs(note);
-  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `remind-${note.id}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

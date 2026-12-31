@@ -2,11 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/reminders';
 import type { QuickNote } from '../types';
 import { DateTimePicker } from './DateTimePicker';
-import { CalendarPlusIcon, CloseIcon, TrashIcon } from './Icons';
+import { CloseIcon, TrashIcon } from './Icons';
 
 interface NoteEditorModalProps {
   initialNote: QuickNote | null;
-  onSave: (draft: { title: string; body: string; remind_at: string | null }, alsoDownloadIcs: boolean) => void;
+  onSave: (draft: { title: string; body: string; remind_at: string | null }) => void;
   onDelete?: (note: QuickNote) => void;
   onClose: () => void;
 }
@@ -30,19 +30,15 @@ export function NoteEditorModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const submitWithOption = (alsoIcs: boolean) => {
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setError('先写下要做什么吧。');
       return;
     }
     const remindIso = fromDateTimeLocalValue(remindLocal);
-    onSave({ title: cleanTitle, body: body.trim(), remind_at: remindIso }, alsoIcs && Boolean(remindIso));
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    submitWithOption(false);
+    onSave({ title: cleanTitle, body: body.trim(), remind_at: remindIso });
   };
 
   return (
@@ -108,10 +104,7 @@ export function NoteEditorModal({
             />
           </label>
 
-          <div className="field">
-            <span>提醒时间（选填）</span>
-            <DateTimePicker value={remindLocal} onChange={setRemindLocal} />
-          </div>
+          <DateTimePicker value={remindLocal} onChange={setRemindLocal} />
 
           {error && <div className="setup-error">{error}</div>}
 
@@ -119,16 +112,6 @@ export function NoteEditorModal({
             <button type="submit" className="btn-primary">
               保存随记
             </button>
-            {remindLocal && (
-              <button
-                type="button"
-                className="btn-ics-save"
-                onClick={() => submitWithOption(true)}
-              >
-                <CalendarPlusIcon />
-                <span>同时导出到手机日历（可选备份）</span>
-              </button>
-            )}
           </div>
         </form>
       </div>
