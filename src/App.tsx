@@ -645,7 +645,7 @@ export function App() {
           ? '刷新中…'
           : `${updatedShort} 更新`
       : demo
-        ? '演示模式 · 同步至 Obsidian 00-收件箱'
+        ? '演示模式 · 同步至 Obsidian 规划与备忘'
         : loading
           ? '同步中…'
           : '双向同步 · Obsidian 手机随记';
