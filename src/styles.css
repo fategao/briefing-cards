@@ -2221,6 +2221,11 @@ input:focus-visible,
   color: #8f3e27;
 }
 
+.pill-owner-both {
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
 .remind-target-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

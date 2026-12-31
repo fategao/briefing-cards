@@ -76,14 +76,12 @@ export function NotesView({
         {notes.map((note, idx) => {
           const rem = formatRemindBadge(note.remind_at);
           const ownerRole: PersonRole = note.owner === 'partner' ? 'partner' : 'me';
-          const isMine = ownerRole === viewerRole;
           const remindTo = note.remind_to ?? ownerRole;
-          const remindTag =
-            rem.label && remindTo === 'both'
-              ? ' · 共同'
-              : rem.label && remindTo !== viewerRole
-                ? ' · 给TA'
-                : '';
+          const isShared = Boolean(note.remind_at && remindTo === 'both');
+          const displayRole: PersonRole =
+            note.remind_at && (remindTo === 'me' || remindTo === 'partner') ? remindTo : ownerRole;
+          const isMine = displayRole === viewerRole;
+          const remindTag = '';
 
           const tone = note.done
             ? 'done'
@@ -125,8 +123,12 @@ export function NotesView({
                   }}
                 >
                   <div className="list-card-tags">
-                    <span className={`pill ${isMine ? 'pill-owner-me' : 'pill-owner-ta'}`}>
-                      {isMine ? '我' : 'TA'}
+                    <span
+                      className={`pill ${
+                        isShared ? 'pill-owner-both' : isMine ? 'pill-owner-me' : 'pill-owner-ta'
+                      }`}
+                    >
+                      {isShared ? '共同' : isMine ? '我' : 'TA'}
                     </span>
                     {rem.label && (
                       <span

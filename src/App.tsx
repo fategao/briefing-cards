@@ -423,6 +423,10 @@ export function App() {
   const handleSaveNote = useCallback(
     (draft: { title: string; body: string; remind_at: string | null; remind_to: RemindTarget }) => {
       const nowIso = new Date().toISOString();
+      const resolvedOwner: PersonRole =
+        draft.remind_at && (draft.remind_to === 'me' || draft.remind_to === 'partner')
+          ? draft.remind_to
+          : editingNote?.owner ?? viewerRole;
       const nextNote: QuickNote = editingNote
         ? {
             ...editingNote,
@@ -430,7 +434,7 @@ export function App() {
             body: draft.body,
             remind_at: draft.remind_at,
             remind_to: draft.remind_to,
-            owner: editingNote.owner ?? viewerRole,
+            owner: resolvedOwner,
             updated_at: nowIso,
           }
         : {
@@ -439,7 +443,7 @@ export function App() {
             body: draft.body,
             remind_at: draft.remind_at,
             remind_to: draft.remind_to,
-            owner: viewerRole,
+            owner: resolvedOwner,
             done: false,
             deleted: false,
             created_at: nowIso,
@@ -603,6 +607,8 @@ export function App() {
   const tabNotes = notesTab === 'open' ? openNotes : doneNotes;
   const visibleNotes = tabNotes.filter((n) => {
     const ownerRole: PersonRole = n.owner === 'partner' ? 'partner' : 'me';
+    const target: RemindTarget = n.remind_to ?? ownerRole;
+    if (n.remind_at && target === 'both') return true;
     if (ownerFilter === 'self') return ownerRole === viewerRole;
     if (ownerFilter === 'other') return ownerRole !== viewerRole;
     return true;
