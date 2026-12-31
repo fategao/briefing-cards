@@ -30,6 +30,13 @@ import {
   sortQuickNotes,
 } from './lib/notes';
 import {
+  getNativeAlarmPermissionGranted,
+  isNativeApp,
+  requestNativeAlarmPermission,
+  sendTestNativeAlarm,
+  syncNativeAlarms,
+} from './lib/nativeAlarms';
+import {
   getExistingPushSubscription,
   isWebPushSupported,
   sendTestPush,
@@ -227,12 +234,25 @@ export function App() {
     };
   }, []);
 
+  const nativeApp = useMemo(() => isNativeApp(), []);
+
   useEffect(() => {
     if (demo) return;
+    if (nativeApp) {
+      void getNativeAlarmPermissionGranted().then((ok) => {
+        setPushSubscribed(ok);
+      });
+      return;
+    }
     void getExistingPushSubscription().then((sub) => {
       setPushSubscribed(Boolean(sub));
     });
-  }, [demo]);
+  }, [demo, nativeApp]);
+
+  useEffect(() => {
+    if (demo || !nativeApp) return;
+    void syncNativeAlarms(openNotes, viewerRole);
+  }, [demo, nativeApp, openNotes, viewerRole]);
 
   useEffect(() => {
     if (demo || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -540,7 +560,32 @@ export function App() {
   }, [checkQueue, commitNoteMutation, demo, toast]);
 
   const handleEnableBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
-    if (!pushConfig || pushBusy) return { ok: false, message: '' };
+    if (pushBusy) return { ok: false, message: '' };
+    if (nativeApp) {
+      setPushBusy(true);
+      setPushError('');
+      try {
+        const granted = await requestNativeAlarmPermission();
+        if (!granted) {
+          const msg = '未授予通知权限，请在系统设置中开启「近期待办」的通知与声音';
+          setPushError(msg);
+          showToast({ kind: 'info', message: msg });
+          return { ok: false, message: msg };
+        }
+        setPushSubscribed(true);
+        await syncNativeAlarms(openNotes, viewerRole);
+        const okMsg = '本地系统闹钟已开启，离线/关掉 App 也会准点响铃震动';
+        showToast({ kind: 'info', message: okMsg });
+        return { ok: true, message: okMsg };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '开启本地闹钟失败';
+        setPushError(msg);
+        return { ok: false, message: msg };
+      } finally {
+        setPushBusy(false);
+      }
+    }
+    if (!pushConfig) return { ok: false, message: '' };
     setPushBusy(true);
     setPushError('');
     try {
@@ -569,7 +614,21 @@ export function App() {
   };
 
   const handleTestBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
-    if (!pushConfig || pushBusy) return { ok: false, message: '' };
+    if (pushBusy) return { ok: false, message: '' };
+    if (nativeApp) {
+      setPushBusy(true);
+      try {
+        const res = await sendTestNativeAlarm();
+        const msg = res.ok
+          ? '3 秒后将触发本地测试闹钟，请锁屏或切回桌面等待'
+          : res.error || '测试闹钟失败';
+        showToast({ kind: 'info', message: msg });
+        return { ok: res.ok, message: msg };
+      } finally {
+        setPushBusy(false);
+      }
+    }
+    if (!pushConfig) return { ok: false, message: '' };
     setPushBusy(true);
     try {
       const res = await sendTestPush(pushConfig, viewerRole);
@@ -599,7 +658,8 @@ export function App() {
     return (
       <SetupView
         initialConfig={config}
-        pushAvailable={Boolean(pushConfig && isWebPushSupported())}
+        pushAvailable={nativeApp || Boolean(pushConfig && isWebPushSupported())}
+        isNativeApp={nativeApp}
         pushSubscribed={pushSubscribed}
         pushBusy={pushBusy}
         onEnablePush={handleEnableBackgroundPush}
@@ -711,12 +771,14 @@ export function App() {
 
       {space === 'briefing' && <WarningBanner warnings={feed?.warnings ?? []} />}
 
-      {space === 'notes' && !demo && pushConfig && isWebPushSupported() && !pushSubscribed && (
+      {space === 'notes' && !demo && (nativeApp || (pushConfig && isWebPushSupported())) && !pushSubscribed && (
         <div className="push-bar-wrap">
           <div className="push-bar">
             <div className="push-bar-info">
               <span className="push-dot" aria-hidden="true" />
-              <span className="push-bar-text">开启后台推送，退出 Edge 也能到点提醒</span>
+              <span className="push-bar-text">
+                {nativeApp ? '开启系统闹钟权限，关掉 App 也会准点响铃' : '开启后台推送，退出 Edge 也能到点提醒'}
+              </span>
             </div>
             <button
               type="button"

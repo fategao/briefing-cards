@@ -9,6 +9,7 @@ interface SetupViewProps {
   pushAvailable?: boolean;
   pushSubscribed?: boolean;
   pushBusy?: boolean;
+  isNativeApp?: boolean;
   onEnablePush?: () => Promise<{ ok: boolean; message: string }>;
   onTestPush?: () => Promise<{ ok: boolean; message: string }>;
   onSave: (cfg: GiteeConfig) => void;
@@ -20,6 +21,7 @@ export function SetupView({
   pushAvailable = false,
   pushSubscribed = false,
   pushBusy = false,
+  isNativeApp = false,
   onEnablePush,
   onTestPush,
   onSave,
@@ -173,7 +175,13 @@ export function SetupView({
                 <div className="push-bar-info">
                   <span className={`push-dot ${pushSubscribed ? 'is-on' : ''}`} aria-hidden="true" />
                   <span className="push-bar-text">
-                    {pushSubscribed ? 'Edge 后台推送已开启' : 'Edge 后台推送未开启'}
+                    {isNativeApp
+                      ? pushSubscribed
+                        ? '本地系统闹钟已开启'
+                        : '本地系统闹钟未开启'
+                      : pushSubscribed
+                        ? 'Edge 后台推送已开启'
+                        : 'Edge 后台推送未开启'}
                   </span>
                 </div>
                 <button
@@ -183,7 +191,15 @@ export function SetupView({
                   disabled={pushBusy || role !== (initialConfig?.role ?? 'me')}
                   title={role !== (initialConfig?.role ?? 'me') ? '请先保存新的本机身份' : undefined}
                 >
-                  {pushBusy ? '处理中…' : role !== (initialConfig?.role ?? 'me') ? '请先保存' : pushSubscribed ? '测试推送' : '一键开启'}
+                  {pushBusy
+                    ? '处理中…'
+                    : role !== (initialConfig?.role ?? 'me')
+                      ? '请先保存'
+                      : pushSubscribed
+                        ? isNativeApp
+                          ? '测试闹钟'
+                          : '测试推送'
+                        : '一键开启'}
                 </button>
               </div>
               {pushFeedback && (
