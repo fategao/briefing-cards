@@ -21,7 +21,14 @@ import { SetupView } from './components/SetupView';
 import { WarningBanner } from './components/WarningBanner';
 import { DEMO_FEED, DEMO_NOTES } from './lib/demoData';
 import { fetchGiteeJson, writeGiteeJson } from './lib/gitee';
-import { generateNoteId, mergeNotes, NoteSyncQueue, resolveNoteBadgeRole, sortQuickNotes } from './lib/notes';
+import {
+  generateNoteId,
+  mergeNotes,
+  NoteSyncQueue,
+  resolveDefaultRemindTarget,
+  resolveNoteBadgeRole,
+  sortQuickNotes,
+} from './lib/notes';
 import {
   getExistingPushSubscription,
   isWebPushSupported,
@@ -604,7 +611,7 @@ export function App() {
           if (pushConfig && pushSubscribed && prevRole !== nextRole) {
             void subscribeWebPush(pushConfig, nextRole).then((res) => {
               if (res.ok) {
-                showToast({ kind: 'info', message: `已切换推送身份为${nextRole === 'partner' ? 'TA' : '我'}` });
+                showToast({ kind: 'info', message: `已切换推送身份为${nextRole === 'partner' ? '小姜' : '小高'}` });
               }
             }).catch(() => undefined);
           }
@@ -892,6 +899,7 @@ export function App() {
         <NoteEditorModal
           initialNote={editingNote}
           viewerRole={viewerRole}
+          defaultTarget={resolveDefaultRemindTarget(viewerRole, ownerFilter)}
           onSave={handleSaveNote}
           onDelete={editingNote ? handleDeleteNote : undefined}
           onClose={() => {

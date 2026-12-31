@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { getOtherRoleLabel } from '../lib/notes';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/reminders';
 import type { PersonRole, QuickNote, RemindTarget } from '../types';
 import { DateTimePicker } from './DateTimePicker';
@@ -7,6 +8,7 @@ import { CloseIcon, TrashIcon } from './Icons';
 interface NoteEditorModalProps {
   initialNote: QuickNote | null;
   viewerRole: PersonRole;
+  defaultTarget?: RemindTarget;
   onSave: (draft: { title: string; body: string; remind_at: string | null; remind_to: RemindTarget }) => void;
   onDelete?: (note: QuickNote) => void;
   onClose: () => void;
@@ -15,16 +17,18 @@ interface NoteEditorModalProps {
 export function NoteEditorModal({
   initialNote,
   viewerRole,
+  defaultTarget,
   onSave,
   onDelete,
   onClose,
 }: NoteEditorModalProps) {
   const otherRole: PersonRole = viewerRole === 'me' ? 'partner' : 'me';
+  const otherLabel = getOtherRoleLabel(viewerRole);
   const [title, setTitle] = useState(initialNote?.title ?? '');
   const [body, setBody] = useState(initialNote?.body ?? '');
   const [remindLocal, setRemindLocal] = useState(toDateTimeLocalValue(initialNote?.remind_at ?? null));
   const [remindTo, setRemindTo] = useState<RemindTarget>(
-    initialNote?.remind_to ?? initialNote?.owner ?? viewerRole,
+    initialNote?.remind_to ?? initialNote?.owner ?? defaultTarget ?? viewerRole,
   );
   const [error, setError] = useState('');
 
@@ -54,7 +58,7 @@ export function NoteEditorModal({
 
   const targetOptions: Array<{ value: RemindTarget; label: string }> = [
     { value: viewerRole, label: '我' },
-    { value: otherRole, label: 'TA' },
+    { value: otherRole, label: otherLabel },
     { value: 'both', label: '共同' },
   ];
 

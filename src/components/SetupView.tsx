@@ -152,7 +152,7 @@ export function SetupView({
                 className={`rem-chip ${role === 'me' ? 'is-selected' : ''}`}
                 onClick={() => setRole('me')}
               >
-                主账号（我）
+                主账号（小高）
               </button>
               <button
                 type="button"
@@ -160,7 +160,7 @@ export function SetupView({
                 className={`rem-chip ${role === 'partner' ? 'is-selected' : ''}`}
                 onClick={() => setRole('partner')}
               >
-                共享账号（TA）
+                共享账号（小姜）
               </button>
             </div>
           </div>

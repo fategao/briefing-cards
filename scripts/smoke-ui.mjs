@@ -176,16 +176,39 @@ async function main() {
     const notesAfterAdd = await page.locator('.note-card').count();
     assert(notesAfterAdd === 3, `expected 3 open notes after add, got ${notesAfterAdd}`);
 
-    // Create a no-reminder note assigned directly to TA, verify it shows under TA filter
+    // Verify bidirectional label on viewerRole='me' is 小姜, and adding inside 小姜 defaults to 小姜
+    await page.click('.owner-filter-chip:has-text("小姜")');
+    await page.waitForTimeout(180);
     await page.click('.fab-add');
-    await page.fill('.sheet-input-sans', '顺手帮TA拿充电器');
-    await page.click('.remind-target-row .rem-chip:has-text("TA")');
+    const preselectedPartner = await page.getAttribute('.remind-target-row .rem-chip:has-text("小姜")', 'aria-pressed');
+    assert(preselectedPartner === 'true', 'expected 小姜 chip pre-selected when adding inside 小姜 filter');
+    await page.fill('.sheet-input-sans', '顺手帮小姜拿充电器');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor_partner.png') });
+    }
     await page.click('.sheet-actions .btn-primary');
     await page.waitForTimeout(260);
-    await page.click('.owner-filter-chip:has-text("TA")');
+    const partnerText = await page.textContent('.list-stage');
+    assert(partnerText && partnerText.includes('顺手帮小姜拿充电器'), 'expected note added inside 小姜 filter to appear under 小姜');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_notes_partner.png') });
+    }
+
+    // Edit partner note directly (mutual editing)
+    await page.click('.note-card:has-text("顺手帮小姜拿充电器") .list-card-main');
+    await page.fill('.sheet-input-sans', '顺手帮小姜拿快充头');
+    await page.click('.sheet-actions .btn-primary');
+    await page.waitForTimeout(220);
+    const editedPartnerText = await page.textContent('.list-stage');
+    assert(editedPartnerText && editedPartnerText.includes('顺手帮小姜拿快充头'), 'expected edited partner note to stay under 小姜');
+
+    // Switch to 我 filter -> adding defaults to 我
+    await page.click('.owner-filter-chip:has-text("我")');
     await page.waitForTimeout(180);
-    const taText = await page.textContent('.list-stage');
-    assert(taText && taText.includes('顺手帮TA拿充电器'), 'expected no-reminder TA note to appear under TA filter');
+    await page.click('.fab-add');
+    const preselectedSelf = await page.getAttribute('.remind-target-row .rem-chip:has-text("我")', 'aria-pressed');
+    assert(preselectedSelf === 'true', 'expected 我 chip pre-selected when adding inside 我 filter');
+    await page.click('.sheet-icon-btn[aria-label="关闭"]');
     await page.click('.owner-filter-chip:has-text("全部")');
 
     // 3. Default first-run Setup view

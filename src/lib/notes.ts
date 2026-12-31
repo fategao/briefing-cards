@@ -1,4 +1,18 @@
-import type { MergedNote, NotesDocument, PersonRole, QuickNote, RemindTarget } from '../types';
+import type { MergedNote, NotesDocument, NotesOwnerFilter, PersonRole, QuickNote, RemindTarget } from '../types';
+
+export function getOtherRoleLabel(viewerRole: PersonRole): string {
+  return viewerRole === 'me' ? '小姜' : '小高';
+}
+
+export function resolveDefaultRemindTarget(
+  viewerRole: PersonRole,
+  ownerFilter: NotesOwnerFilter,
+): RemindTarget {
+  if (ownerFilter === 'other') {
+    return viewerRole === 'me' ? 'partner' : 'me';
+  }
+  return viewerRole;
+}
 
 export function resolveNoteBadgeRole(
   note: Pick<QuickNote, 'owner' | 'remind_at' | 'remind_to'>,

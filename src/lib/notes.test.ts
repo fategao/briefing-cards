@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mergeNotes, NoteSyncQueue, resolveNoteBadgeRole, sortQuickNotes } from './notes';
+import {
+  getOtherRoleLabel,
+  mergeNotes,
+  NoteSyncQueue,
+  resolveDefaultRemindTarget,
+  resolveNoteBadgeRole,
+  sortQuickNotes,
+} from './notes';
 import { formatRemindBadge, fromDateTimeLocalValue, toDateTimeLocalValue } from './reminders';
 import type { NotesDocument, QuickNote } from '../types';
 
@@ -113,6 +120,19 @@ describe('reminders formatting', () => {
     expect(resolveNoteBadgeRole({ owner: 'me', remind_at: '2026-12-30T20:00:00+08:00', remind_to: 'partner' })).toBe('partner');
     expect(resolveNoteBadgeRole({ owner: 'partner', remind_at: null })).toBe('partner');
     expect(resolveNoteBadgeRole({ remind_at: null })).toBe('me');
+  });
+
+  it('maps bidirectional partner labels and default target from active filter', () => {
+    expect(getOtherRoleLabel('me')).toBe('小姜');
+    expect(getOtherRoleLabel('partner')).toBe('小高');
+
+    expect(resolveDefaultRemindTarget('me', 'self')).toBe('me');
+    expect(resolveDefaultRemindTarget('me', 'other')).toBe('partner');
+    expect(resolveDefaultRemindTarget('me', 'all')).toBe('me');
+
+    expect(resolveDefaultRemindTarget('partner', 'self')).toBe('partner');
+    expect(resolveDefaultRemindTarget('partner', 'other')).toBe('me');
+    expect(resolveDefaultRemindTarget('partner', 'all')).toBe('partner');
   });
 
   it('preserves owner and remind_to across mergeNotes toggle/undo updates', () => {

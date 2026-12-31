@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { resolveNoteBadgeRole } from '../lib/notes';
+import { getOtherRoleLabel, resolveNoteBadgeRole } from '../lib/notes';
 import { formatRemindBadge } from '../lib/reminders';
 import type { MergedNote, NotesOwnerFilter, NotesTab, PersonRole } from '../types';
 import { BellIcon, CheckIcon, SparkleDoneIcon } from './Icons';
@@ -25,13 +25,14 @@ export function NotesView({
   onEdit,
   onOpenNew,
 }: NotesViewProps) {
+  const otherLabel = getOtherRoleLabel(viewerRole);
   const filterBar = (
     <div className="owner-filter-bar" role="group" aria-label="按归属筛选">
       {(
         [
           { key: 'all', label: '全部' },
           { key: 'self', label: '我' },
-          { key: 'other', label: 'TA' },
+          { key: 'other', label: otherLabel },
         ] as const
       ).map((item) => (
         <button
@@ -49,7 +50,7 @@ export function NotesView({
 
   if (notes.length === 0) {
     const filtered = ownerFilter !== 'all';
-    const filterLabel = ownerFilter === 'self' ? '我' : 'TA';
+    const filterLabel = ownerFilter === 'self' ? '我' : otherLabel;
     return (
       <div className="notes-wrap">
         {filterBar}
@@ -142,7 +143,7 @@ export function NotesView({
                         isShared ? 'pill-owner-both' : isMine ? 'pill-owner-me' : 'pill-owner-ta'
                       }`}
                     >
-                      {isShared ? '共同' : isMine ? '我' : 'TA'}
+                      {isShared ? '共同' : isMine ? '我' : otherLabel}
                     </span>
                     {rem.label && (
                       <span
