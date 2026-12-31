@@ -1,4 +1,22 @@
-import type { MergedNote, NotesDocument, QuickNote } from '../types';
+import type { MergedNote, NotesDocument, PersonRole, QuickNote, RemindTarget } from '../types';
+
+export function resolveNoteBadgeRole(
+  note: Pick<QuickNote, 'owner' | 'remind_at' | 'remind_to'>,
+): 'me' | 'partner' | 'both' {
+  const ownerRole: PersonRole = note.owner === 'partner' ? 'partner' : 'me';
+  const target: RemindTarget = note.remind_to ?? ownerRole;
+  if (target === 'both' && note.remind_at) return 'both';
+  if (note.remind_at && (target === 'me' || target === 'partner')) return target;
+  return ownerRole;
+}
+
+function isRetryableStatus(status?: number): boolean {
+  return status === 409 || status === 400 || status === 422 || status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function parseUtcMs(ts?: string | null): number {
   if (!ts) return 0;
@@ -180,10 +198,10 @@ export class NoteSyncQueue {
       } catch (err) {
         lastErr = err;
         const status = (err as { status?: number })?.status;
-        const isConflict = status === 409 || status === 400 || status === 422;
-        if (!isConflict || attempt >= this.maxRetries) {
+        if (!isRetryableStatus(status) || attempt >= this.maxRetries) {
           throw err;
         }
+        await delay(250 * Math.pow(2, attempt - 1));
       }
     }
     throw lastErr;

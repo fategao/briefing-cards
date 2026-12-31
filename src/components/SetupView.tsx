@@ -148,6 +148,7 @@ export function SetupView({
             <div className="role-toggle-row" role="group" aria-label="选择本机身份">
               <button
                 type="button"
+                aria-pressed={role === 'me'}
                 className={`rem-chip ${role === 'me' ? 'is-selected' : ''}`}
                 onClick={() => setRole('me')}
               >
@@ -155,6 +156,7 @@ export function SetupView({
               </button>
               <button
                 type="button"
+                aria-pressed={role === 'partner'}
                 className={`rem-chip ${role === 'partner' ? 'is-selected' : ''}`}
                 onClick={() => setRole('partner')}
               >
@@ -178,9 +180,10 @@ export function SetupView({
                   type="button"
                   className={`push-bar-btn ${pushSubscribed ? 'is-secondary' : ''}`}
                   onClick={() => void handlePushAction()}
-                  disabled={pushBusy}
+                  disabled={pushBusy || role !== (initialConfig?.role ?? 'me')}
+                  title={role !== (initialConfig?.role ?? 'me') ? '请先保存新的本机身份' : undefined}
                 >
-                  {pushBusy ? '处理中…' : pushSubscribed ? '测试推送' : '一键开启'}
+                  {pushBusy ? '处理中…' : role !== (initialConfig?.role ?? 'me') ? '请先保存' : pushSubscribed ? '测试推送' : '一键开启'}
                 </button>
               </div>
               {pushFeedback && (

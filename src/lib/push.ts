@@ -100,13 +100,27 @@ export async function subscribeWebPush(
 
   let sub: PushSubscription;
   try {
+    const desiredKey = urlBase64ToUint8Array(publicKey);
     const existing = await reg.pushManager.getSubscription();
-    if (existing) {
+    let keyMatches = false;
+    if (existing?.options?.applicationServerKey) {
+      const existingBytes = new Uint8Array(existing.options.applicationServerKey);
+      keyMatches =
+        existingBytes.length === desiredKey.length &&
+        existingBytes.every((b, idx) => b === desiredKey[idx]);
+    } else if (existing) {
+      keyMatches = true;
+    }
+
+    if (existing && keyMatches) {
       sub = existing;
     } else {
+      if (existing) {
+        await existing.unsubscribe().catch(() => undefined);
+      }
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
+        applicationServerKey: desiredKey,
       });
     }
   } catch (err) {

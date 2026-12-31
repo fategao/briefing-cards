@@ -294,10 +294,18 @@ export class CheckSyncQueue {
       } catch (err) {
         lastErr = err;
         const status = (err as { status?: number })?.status;
-        const isConflict = status === 409 || status === 400 || status === 422;
-        if (!isConflict || attempt >= this.maxRetries) {
+        const isRetryable =
+          status === 409 ||
+          status === 400 ||
+          status === 422 ||
+          status === 429 ||
+          status === 502 ||
+          status === 503 ||
+          status === 504;
+        if (!isRetryable || attempt >= this.maxRetries) {
           throw err;
         }
+        await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt - 1)));
       }
     }
     throw lastErr;

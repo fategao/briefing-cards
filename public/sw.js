@@ -1,4 +1,4 @@
-const CACHE_NAME = 'briefing-cards-shell-v9';
+const CACHE_NAME = 'briefing-cards-shell-v10';
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -26,8 +26,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          }
           return res;
         })
         .catch(() => caches.match('./index.html')),
@@ -53,6 +55,7 @@ self.addEventListener('push', (event) => {
     title: '随记提醒',
     body: '你有一条到点提醒，点此查看。',
     tag: 'briefing-note-push',
+    noteId: '',
     url: './',
   };
   if (event.data) {
@@ -62,6 +65,7 @@ self.addEventListener('push', (event) => {
         title: parsed.title || payload.title,
         body: parsed.body || payload.body,
         tag: parsed.tag || payload.tag,
+        noteId: parsed.noteId || '',
         url: parsed.url || payload.url,
       };
     } catch {
@@ -78,18 +82,23 @@ self.addEventListener('push', (event) => {
       tag: payload.tag,
       renotify: true,
       vibrate: [180, 80, 180],
-      data: { url: payload.url },
+      data: { url: payload.url, noteId: payload.noteId },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  const data = event.notification.data || {};
+  const targetUrl = data.url || './';
+  const noteId = data.noteId || '';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if ('focus' in client) {
+        if ('focus' in client && client.url.startsWith(self.location.origin)) {
+          if (noteId && 'postMessage' in client) {
+            client.postMessage({ type: 'BRIEFING_OPEN_NOTE', noteId });
+          }
           return client.focus();
         }
       }

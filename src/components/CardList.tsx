@@ -88,8 +88,8 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                   type="button"
                   className="list-expand-btn"
                   onClick={() => toggleExpand(card.id)}
-                  aria-label={expanded ? '收起详情' : '展开详情'}
-                  aria-expanded={expanded}
+                  aria-hidden="true"
+                  tabIndex={-1}
                 >
                   <ChevronDownIcon className={`list-chevron ${expanded ? 'is-rotated' : ''}`} />
                 </button>
@@ -122,18 +122,20 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
                     )}
                     {card.links.length > 0 && (
                       <div className="card-links">
-                        {card.links.map((lk, i) => (
-                          <a
-                            key={i}
-                            href={lk.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="link-chip"
-                          >
-                            <ExternalLinkIcon />
-                            <span>{lk.label}</span>
-                          </a>
-                        ))}
+                        {card.links
+                          .filter((lk) => /^https?:\/\//i.test(lk.url))
+                          .map((lk, i) => (
+                            <a
+                              key={i}
+                              href={lk.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="link-chip"
+                            >
+                              <ExternalLinkIcon />
+                              <span>{lk.label}</span>
+                            </a>
+                          ))}
                       </div>
                     )}
                     {card.source && <div className="card-source">{card.source}</div>}

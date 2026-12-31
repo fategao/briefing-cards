@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { resolveNoteBadgeRole } from '../lib/notes';
 import { formatRemindBadge } from '../lib/reminders';
 import type { MergedNote, NotesOwnerFilter, NotesTab, PersonRole } from '../types';
 import { BellIcon, CheckIcon, SparkleDoneIcon } from './Icons';
@@ -36,6 +37,7 @@ export function NotesView({
         <button
           key={item.key}
           type="button"
+          aria-pressed={ownerFilter === item.key}
           className={`owner-filter-chip ${ownerFilter === item.key ? 'is-active' : ''}`}
           onClick={() => onOwnerFilterChange(item.key)}
         >
@@ -46,6 +48,8 @@ export function NotesView({
   );
 
   if (notes.length === 0) {
+    const filtered = ownerFilter !== 'all';
+    const filterLabel = ownerFilter === 'self' ? '我' : 'TA';
     return (
       <div className="notes-wrap">
         {filterBar}
@@ -53,16 +57,30 @@ export function NotesView({
           <div className="empty-icon" aria-hidden="true">
             <SparkleDoneIcon />
           </div>
-          <h2>{tab === 'open' ? '暂无随记待办' : '暂无已完成随记'}</h2>
+          <h2>
+            {filtered
+              ? `暂无「${filterLabel}」的随记`
+              : tab === 'open'
+                ? '暂无随记待办'
+                : '暂无已完成随记'}
+          </h2>
           <p>
-            {tab === 'open'
-              ? '想到要办的事随时记下来，可设提醒并互相看到。'
-              : '勾选完成后的随记会归档在这里。'}
+            {filtered
+              ? '当前筛选下没有内容，可切回「全部」查看。'
+              : tab === 'open'
+                ? '想到要办的事随时记下来，可设提醒并互相看到。'
+                : '勾选完成后的随记会归档在这里。'}
           </p>
-          {tab === 'open' && (
-            <button type="button" className="btn-empty-add" onClick={onOpenNew}>
-              记一条随记
+          {filtered ? (
+            <button type="button" className="btn-empty-add" onClick={() => onOwnerFilterChange('all')}>
+              查看全部
             </button>
+          ) : (
+            tab === 'open' && (
+              <button type="button" className="btn-empty-add" onClick={onOpenNew}>
+                记一条随记
+              </button>
+            )
           )}
         </section>
       </div>
@@ -75,13 +93,9 @@ export function NotesView({
       <section className="list-stage">
         {notes.map((note, idx) => {
           const rem = formatRemindBadge(note.remind_at);
-          const ownerRole: PersonRole = note.owner === 'partner' ? 'partner' : 'me';
-          const remindTo = note.remind_to ?? ownerRole;
-          const isShared = Boolean(note.remind_at && remindTo === 'both');
-          const displayRole: PersonRole =
-            note.remind_at && (remindTo === 'me' || remindTo === 'partner') ? remindTo : ownerRole;
-          const isMine = displayRole === viewerRole;
-          const remindTag = '';
+          const badgeRole = resolveNoteBadgeRole(note);
+          const isShared = badgeRole === 'both';
+          const isMine = badgeRole === viewerRole;
 
           const tone = note.done
             ? 'done'
@@ -142,7 +156,6 @@ export function NotesView({
                       >
                         <BellIcon width={11} height={11} />
                         {rem.label}
-                        {remindTag}
                       </span>
                     )}
                     {note.pending_sync && <span className="pill pill-sync">待同步</span>}

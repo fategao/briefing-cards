@@ -29,11 +29,16 @@ export function NoteEditorModal({
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onClose]);
 
   const handleSubmit = (e: FormEvent) => {
@@ -124,6 +129,7 @@ export function NoteEditorModal({
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={remindTo === opt.value}
                   className={`rem-chip ${remindTo === opt.value ? 'is-selected' : ''}`}
                   onClick={() => setRemindTo(opt.value)}
                 >

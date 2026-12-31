@@ -1,13 +1,23 @@
 import { sendWebPush, vapidPublicKeyFromJwk } from './webpush.mjs';
 
-const SUBS_KEY = 'sub:list';
-const REMS_KEY = 'rem:list';
+const SUB_PREFIX = 'sub:v2:';
+const REM_PREFIX = 'rem:v2:';
 const MAX_SENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_RETRY_ATTEMPTS = 3;
+
+const ALLOWED_ORIGINS = new Set([
+  'https://fategao.github.io',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+]);
 
 function corsHeaders(request) {
-  const origin = request.headers.get('Origin') || '*';
+  const origin = request.headers.get('Origin') || '';
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : 'https://fategao.github.io';
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Max-Age': '86400',
@@ -41,57 +51,72 @@ function normalizeTarget(value) {
   return 'me';
 }
 
+async function hashKey(input) {
+  const data = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < 12; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
 function isAuthorized(request, env) {
   const expected = env.PUSH_AUTH_TOKEN;
   if (!expected) return false;
   const auth = request.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) return false;
   const token = auth.slice('Bearer '.length).trim();
-  if (token.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < token.length; i += 1) {
-    diff |= token.charCodeAt(i) ^ expected.charCodeAt(i);
+  const maxLen = Math.max(token.length, expected.length);
+  let diff = token.length ^ expected.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (token.charCodeAt(i) || 0) ^ (expected.charCodeAt(i) || 0);
   }
   return diff === 0;
 }
 
-async function readSubscriptions(env) {
-  const raw = await env.BRIEFING_PUSH_KV.get(SUBS_KEY, 'json');
-  return Array.isArray(raw) ? raw : [];
+async function listByPrefix(env, prefix) {
+  const items = [];
+  let cursor;
+  do {
+    const page = await env.BRIEFING_PUSH_KV.list({ prefix, cursor });
+    for (const key of page.keys) {
+      const value = await env.BRIEFING_PUSH_KV.get(key.name, 'json');
+      if (value && typeof value === 'object') {
+        items.push({ key: key.name, value });
+      }
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return items;
 }
 
-async function writeSubscriptions(env, subs) {
-  await env.BRIEFING_PUSH_KV.put(SUBS_KEY, JSON.stringify(subs));
-}
-
-async function readReminders(env) {
-  const raw = await env.BRIEFING_PUSH_KV.get(REMS_KEY, 'json');
-  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-}
-
-async function writeReminders(env, rems) {
-  await env.BRIEFING_PUSH_KV.put(REMS_KEY, JSON.stringify(rems));
-}
-
-async function broadcastPush(env, payloadObj, target = 'both') {
-  const subs = await readSubscriptions(env);
-  if (subs.length === 0) {
+async function broadcastPush(env, payloadObj, target = 'me') {
+  const subEntries = await listByPrefix(env, SUB_PREFIX);
+  if (subEntries.length === 0) {
     return { sent: 0, total: 0, matched: 0, results: [] };
   }
-  const matchedSubs = subs.filter((s) => {
+  const matchedEntries = subEntries.filter((entry) => {
     if (target === 'both') return true;
-    return normalizeRole(s.role) === target;
+    return normalizeRole(entry.value.role) === target;
   });
-  if (matchedSubs.length === 0) {
-    return { sent: 0, total: subs.length, matched: 0, results: [] };
+  if (matchedEntries.length === 0) {
+    return { sent: 0, total: subEntries.length, matched: 0, results: [] };
   }
 
   const vapidJwk = parseVapidJwk(env);
   const subject = env.VAPID_SUBJECT || 'mailto:briefing-push@local.invalid';
   const results = [];
-  const expiredEndpoints = new Set();
 
-  for (const sub of matchedSubs) {
+  for (const entry of matchedEntries) {
+    const sub = entry.value;
+    let host = 'unknown';
+    try {
+      host = new URL(sub.endpoint).host;
+    } catch {
+      // Keep unknown host
+    }
     try {
       const res = await sendWebPush({
         subscription: sub,
@@ -100,26 +125,22 @@ async function broadcastPush(env, payloadObj, target = 'both') {
         subject,
       });
       results.push({
-        endpointHost: new URL(sub.endpoint).host,
+        endpointHost: host,
         role: normalizeRole(sub.role),
         ok: res.ok,
         status: res.status,
         expired: res.expired,
       });
       if (res.expired) {
-        expiredEndpoints.add(sub.endpoint);
+        await env.BRIEFING_PUSH_KV.delete(entry.key);
       }
     } catch (err) {
-      results.push({ endpointHost: 'unknown', ok: false, status: 0, detail: String(err).slice(0, 120) });
+      results.push({ endpointHost: host, ok: false, status: 0, detail: String(err).slice(0, 120) });
     }
   }
 
-  if (expiredEndpoints.size > 0) {
-    await writeSubscriptions(env, subs.filter((s) => !expiredEndpoints.has(s.endpoint)));
-  }
-
   const sent = results.filter((r) => r.ok).length;
-  return { sent, total: subs.length, matched: matchedSubs.length, results };
+  return { sent, total: subEntries.length, matched: matchedEntries.length, results };
 }
 
 export default {
@@ -136,7 +157,7 @@ export default {
         ok: true,
         service: 'briefing-cards-push',
         configured: Boolean(env.VAPID_PRIVATE_JWK && env.PUSH_AUTH_TOKEN),
-        mode: 'couple-role-v2',
+        mode: 'couple-per-key-v3',
       });
     }
 
@@ -157,20 +178,22 @@ export default {
         if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
           return jsonResponse(request, { ok: false, error: 'Invalid PushSubscription' }, 400);
         }
-        const subs = await readSubscriptions(env);
-        const filtered = subs.filter((s) => s.endpoint !== sub.endpoint);
-        filtered.push({
-          endpoint: String(sub.endpoint),
-          keys: {
-            p256dh: String(sub.keys.p256dh),
-            auth: String(sub.keys.auth),
-          },
-          role,
-          updatedAt: new Date().toISOString(),
-        });
-        await writeSubscriptions(env, filtered);
-        console.log(JSON.stringify({ event: 'subscribe', role, count: filtered.length }));
-        return jsonResponse(request, { ok: true, role, count: filtered.length });
+        const keyName = `${SUB_PREFIX}${await hashKey(String(sub.endpoint))}`;
+        await env.BRIEFING_PUSH_KV.put(
+          keyName,
+          JSON.stringify({
+            endpoint: String(sub.endpoint),
+            keys: {
+              p256dh: String(sub.keys.p256dh),
+              auth: String(sub.keys.auth),
+            },
+            role,
+            updatedAt: new Date().toISOString(),
+          }),
+        );
+        const all = await env.BRIEFING_PUSH_KV.list({ prefix: SUB_PREFIX });
+        console.log(JSON.stringify({ event: 'subscribe', role, count: all.keys.length }));
+        return jsonResponse(request, { ok: true, role, count: all.keys.length });
       }
 
       if (request.method === 'POST' && pathname === '/reminders') {
@@ -184,19 +207,19 @@ export default {
         if (!id || !title || Number.isNaN(remindMs)) {
           return jsonResponse(request, { ok: false, error: 'Missing id, title, or valid remindAt' }, 400);
         }
-        const rems = await readReminders(env);
-        rems[id] = {
+        const record = {
           id,
           title: title.slice(0, 120),
           body: noteBody.slice(0, 240),
           remindAt: new Date(remindMs).toISOString(),
           remindTo,
           sent: false,
+          attempts: 0,
           updatedAt: new Date().toISOString(),
         };
-        await writeReminders(env, rems);
-        console.log(JSON.stringify({ event: 'reminder_upsert', id, remindTo, remindAt: rems[id].remindAt }));
-        return jsonResponse(request, { ok: true, id, remindTo, remindAt: rems[id].remindAt });
+        await env.BRIEFING_PUSH_KV.put(`${REM_PREFIX}${id}`, JSON.stringify(record));
+        console.log(JSON.stringify({ event: 'reminder_upsert', id, remindTo, remindAt: record.remindAt }));
+        return jsonResponse(request, { ok: true, id, remindTo, remindAt: record.remindAt });
       }
 
       if (request.method === 'DELETE' && pathname.startsWith('/reminders/')) {
@@ -204,25 +227,24 @@ export default {
         if (!id) {
           return jsonResponse(request, { ok: false, error: 'Missing reminder id' }, 400);
         }
-        const rems = await readReminders(env);
-        const existed = Object.prototype.hasOwnProperty.call(rems, id);
-        if (existed) {
-          delete rems[id];
-          await writeReminders(env, rems);
+        const keyName = `${REM_PREFIX}${id}`;
+        const existing = await env.BRIEFING_PUSH_KV.get(keyName);
+        if (existing !== null) {
+          await env.BRIEFING_PUSH_KV.delete(keyName);
         }
-        console.log(JSON.stringify({ event: 'reminder_delete', id, existed }));
-        return jsonResponse(request, { ok: true, id, existed });
+        console.log(JSON.stringify({ event: 'reminder_delete', id, existed: existing !== null }));
+        return jsonResponse(request, { ok: true, id, existed: existing !== null });
       }
 
       if (request.method === 'POST' && pathname === '/test-push') {
-        let target = 'both';
+        let target = 'me';
         try {
           const body = await request.json();
-          if (body?.role === 'me' || body?.role === 'partner') {
+          if (body?.role === 'me' || body?.role === 'partner' || body?.role === 'both') {
             target = body.role;
           }
         } catch {
-          // Allow empty POST body
+          // Default to 'me' if empty body
         }
         const summary = await broadcastPush(
           env,
@@ -247,49 +269,72 @@ export default {
 
   async scheduled(_controller, env) {
     const nowMs = Date.now();
-    const rems = await readReminders(env);
-    let dirty = false;
+    const remEntries = await listByPrefix(env, REM_PREFIX);
     let firedCount = 0;
 
-    for (const [id, item] of Object.entries(rems)) {
+    for (const entry of remEntries) {
+      const item = entry.value;
       const targetMs = Date.parse(item.remindAt);
       if (Number.isNaN(targetMs)) {
-        delete rems[id];
-        dirty = true;
+        await env.BRIEFING_PUSH_KV.delete(entry.key);
         continue;
       }
       if (item.sent) {
         if (nowMs - targetMs > MAX_SENT_AGE_MS) {
-          delete rems[id];
-          dirty = true;
+          await env.BRIEFING_PUSH_KV.delete(entry.key);
         }
         continue;
       }
-      // Fire reminders due now or within the next 20s window to avoid 1-minute cron jitter lag
       if (targetMs <= nowMs + 20_000) {
-        const remindTo = normalizeTarget(item.remindTo || 'both');
+        // Re-check latest KV entry right before sending to avoid firing a just-deleted reminder
+        const latest = await env.BRIEFING_PUSH_KV.get(entry.key, 'json');
+        if (!latest || latest.sent || latest.remindAt !== item.remindAt) {
+          continue;
+        }
+        const remindTo = normalizeTarget(latest.remindTo);
         const summary = await broadcastPush(
           env,
           {
-            title: `随记提醒：${item.title}`,
-            body: item.body || '打开随记查看或勾选完成',
-            tag: `note-${item.id}@${item.remindAt}`,
-            noteId: item.id,
+            title: `随记提醒：${latest.title}`,
+            body: latest.body || '打开随记查看或勾选完成',
+            tag: `note-${latest.id}@${latest.remindAt}`,
+            noteId: latest.id,
             url: './',
           },
           remindTo,
         );
-        item.sent = true;
-        item.sentAt = new Date(nowMs).toISOString();
-        dirty = true;
-        firedCount += 1;
-        console.log(JSON.stringify({ event: 'cron_push', id, remindTo, sent: summary.sent, matched: summary.matched }));
+        const attempts = (Number(latest.attempts) || 0) + 1;
+        const deliveredOrFinal =
+          summary.sent > 0 || summary.matched === 0 || attempts >= MAX_RETRY_ATTEMPTS;
+
+        const postCheck = await env.BRIEFING_PUSH_KV.get(entry.key, 'json');
+        if (!postCheck || postCheck.remindAt !== latest.remindAt) {
+          continue;
+        }
+        await env.BRIEFING_PUSH_KV.put(
+          entry.key,
+          JSON.stringify({
+            ...postCheck,
+            attempts,
+            sent: deliveredOrFinal,
+            ...(deliveredOrFinal ? { sentAt: new Date(nowMs).toISOString() } : {}),
+          }),
+        );
+        if (deliveredOrFinal) firedCount += 1;
+        console.log(
+          JSON.stringify({
+            event: 'cron_push',
+            id: latest.id,
+            remindTo,
+            sent: summary.sent,
+            matched: summary.matched,
+            attempts,
+            done: deliveredOrFinal,
+          }),
+        );
       }
     }
 
-    if (dirty) {
-      await writeReminders(env, rems);
-    }
     if (firedCount > 0) {
       console.log(JSON.stringify({ event: 'cron_done', firedCount }));
     }

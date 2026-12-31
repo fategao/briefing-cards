@@ -21,7 +21,7 @@ import { SetupView } from './components/SetupView';
 import { WarningBanner } from './components/WarningBanner';
 import { DEMO_FEED, DEMO_NOTES } from './lib/demoData';
 import { fetchGiteeJson, writeGiteeJson } from './lib/gitee';
-import { generateNoteId, mergeNotes, NoteSyncQueue, sortQuickNotes } from './lib/notes';
+import { generateNoteId, mergeNotes, NoteSyncQueue, resolveNoteBadgeRole, sortQuickNotes } from './lib/notes';
 import {
   getExistingPushSubscription,
   isWebPushSupported,
@@ -225,6 +225,17 @@ export function App() {
     void getExistingPushSubscription().then((sub) => {
       setPushSubscribed(Boolean(sub));
     });
+  }, [demo]);
+
+  useEffect(() => {
+    if (demo || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'BRIEFING_OPEN_NOTE') {
+        setSpace('notes');
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
   }, [demo]);
 
   const showSetup = !demo && (!config || showSettings);
@@ -466,16 +477,7 @@ export function App() {
   const handleToggleNoteDone = useCallback(
     (note: MergedNote) => {
       const nowIso = new Date().toISOString();
-      const prevSnapshot: QuickNote = {
-        id: note.id,
-        title: note.title,
-        body: note.body,
-        remind_at: note.remind_at,
-        done: note.done,
-        deleted: note.deleted,
-        created_at: note.created_at,
-        updated_at: note.updated_at,
-      };
+      const { pending_sync: _ignored, ...prevSnapshot } = note;
       const updated: QuickNote = {
         ...prevSnapshot,
         done: !note.done,
@@ -594,9 +596,18 @@ export function App() {
         onEnablePush={handleEnableBackgroundPush}
         onTestPush={handleTestBackgroundPush}
         onSave={(cfg) => {
+          const prevRole = config?.role ?? 'me';
+          const nextRole = cfg.role ?? 'me';
           writeStorage(STORAGE_KEYS.config, cfg);
           setConfig(cfg);
           setShowSettings(false);
+          if (pushConfig && pushSubscribed && prevRole !== nextRole) {
+            void subscribeWebPush(pushConfig, nextRole).then((res) => {
+              if (res.ok) {
+                showToast({ kind: 'info', message: `已切换推送身份为${nextRole === 'partner' ? 'TA' : '我'}` });
+              }
+            }).catch(() => undefined);
+          }
         }}
         onCancel={config ? () => setShowSettings(false) : undefined}
       />
@@ -606,11 +617,10 @@ export function App() {
   const visibleCards = tab === 'required' ? requiredCards : tab === 'optional' ? optionalCards : doneCards;
   const tabNotes = notesTab === 'open' ? openNotes : doneNotes;
   const visibleNotes = tabNotes.filter((n) => {
-    const ownerRole: PersonRole = n.owner === 'partner' ? 'partner' : 'me';
-    const target: RemindTarget = n.remind_to ?? ownerRole;
-    if (n.remind_at && target === 'both') return true;
-    if (ownerFilter === 'self') return ownerRole === viewerRole;
-    if (ownerFilter === 'other') return ownerRole !== viewerRole;
+    const badgeRole = resolveNoteBadgeRole(n);
+    if (badgeRole === 'both') return true;
+    if (ownerFilter === 'self') return badgeRole === viewerRole;
+    if (ownerFilter === 'other') return badgeRole !== viewerRole;
     return true;
   });
   const pendingCount = Object.keys(pending).length + Object.keys(pendingNotes).length;

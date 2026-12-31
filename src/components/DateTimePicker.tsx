@@ -74,25 +74,32 @@ interface WheelColumnProps {
 function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isProgrammaticRef = useRef(false);
+
+  const lockProgrammatic = (ms = 360) => {
+    isProgrammaticRef.current = true;
+    if (progTimerRef.current) clearTimeout(progTimerRef.current);
+    progTimerRef.current = setTimeout(() => {
+      isProgrammaticRef.current = false;
+    }, ms);
+  };
 
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const targetTop = selected * WHEEL_ITEM_H;
+    const idx = Math.max(0, items.indexOf(selected));
+    const targetTop = idx * WHEEL_ITEM_H;
     if (Math.abs(el.scrollTop - targetTop) > 2) {
-      isProgrammaticRef.current = true;
+      lockProgrammatic(160);
       el.scrollTo({ top: targetTop, behavior: 'auto' });
-      const t = setTimeout(() => {
-        isProgrammaticRef.current = false;
-      }, 120);
-      return () => clearTimeout(t);
     }
-  }, [selected]);
+  }, [items, selected]);
 
   useEffect(() => {
     return () => {
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+      if (progTimerRef.current) clearTimeout(progTimerRef.current);
     };
   }, []);
 
@@ -112,7 +119,7 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
   return (
     <div className="wheel-col" role="listbox" aria-label={label} ref={listRef} onScroll={handleScroll}>
       <div className="wheel-spacer" aria-hidden="true" />
-      {items.map((item) => {
+      {items.map((item, idx) => {
         const isActive = item === selected;
         return (
           <button
@@ -122,8 +129,9 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
             aria-selected={isActive}
             className={`wheel-item ${isActive ? 'is-active' : ''}`}
             onClick={() => {
+              lockProgrammatic(420);
               onSelect(item);
-              listRef.current?.scrollTo({ top: item * WHEEL_ITEM_H, behavior: 'smooth' });
+              listRef.current?.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: 'smooth' });
             }}
           >
             {pad2(item)}
@@ -158,8 +166,11 @@ export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
 
   const calendarCells = useMemo(() => buildCalendarCells(calYear, calMonth), [calYear, calMonth]);
 
-  const activeDate = parsed?.date ?? todayYmd;
-  const activeHour = parsed?.hour ?? ((now.hour + 1) % 24);
+  const nextHourInfo = now.hour === 23
+    ? { date: addDaysYmd(now.year, now.month, now.day, 1).ymd, hour: 0 }
+    : { date: todayYmd, hour: now.hour + 1 };
+  const activeDate = parsed?.date ?? nextHourInfo.date;
+  const activeHour = parsed?.hour ?? nextHourInfo.hour;
   const activeMinute = parsed?.minute ?? 0;
 
   const commit = (date: string, hour: number, minute: number) => {
@@ -168,9 +179,19 @@ export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
 
   const openCustom = () => {
     if (!parsed) {
-      commit(todayYmd, (now.hour + 1) % 24, 0);
+      commit(nextHourInfo.date, nextHourInfo.hour, 0);
     }
     setExpanded((prev) => !prev);
+  };
+
+  const toggleCalendar = () => {
+    setShowCalendar((prev) => {
+      if (!prev) {
+        setCalYear(Number(activeDate.slice(0, 4)));
+        setCalMonth(Number(activeDate.slice(5, 7)));
+      }
+      return !prev;
+    });
   };
 
   const shiftMonth = (delta: number) => {
@@ -258,7 +279,7 @@ export function DateTimePicker({ value, onChange }: DateTimePickerProps) {
             <button
               type="button"
               className="rem-cal-btn"
-              onClick={() => setShowCalendar((s) => !s)}
+              onClick={toggleCalendar}
               aria-expanded={showCalendar}
             >
               {showCalendar ? '返回近7天' : '月历'}

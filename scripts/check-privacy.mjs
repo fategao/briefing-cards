@@ -37,6 +37,8 @@ const FORBIDDEN_FILENAMES = new Set([
   '.env',
   'feed.json',
   'phone-checks.json',
+  'notes.json',
+  'push-config.json',
 ]);
 
 const RULES = [
