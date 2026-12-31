@@ -1,4 +1,4 @@
-const CACHE_NAME = 'briefing-cards-shell-v13';
+const CACHE_NAME = 'briefing-cards-shell-v14';
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -81,7 +81,8 @@ self.addEventListener('push', (event) => {
       badge: './icon-192.png',
       tag: payload.tag,
       renotify: true,
-      vibrate: [180, 80, 180],
+      requireInteraction: true,
+      vibrate: [300, 120, 300, 120, 400],
       data: { url: payload.url, noteId: payload.noteId },
     }),
   );

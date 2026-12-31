@@ -399,6 +399,8 @@ export function App() {
 
   const handleToggleCardDone = useCallback(
     (card: MergedCard) => {
+      // Partner role is read-only: never mutate card completion state.
+      if (viewerRole === 'partner') return;
       const nextDone = !card.done;
       const ts = new Date().toISOString();
       triggerHaptic();
@@ -419,7 +421,7 @@ export function App() {
         message: nextDone ? '已标记完成' : '已恢复为未完成',
       });
     },
-    [checkQueue, demo, showToast],
+    [checkQueue, demo, showToast, viewerRole],
   );
 
   const commitNoteMutation = useCallback(
@@ -818,7 +820,12 @@ export function App() {
       <main className="main-stage">
         <div key={space} className="view-transition">
           {space === 'briefing' ? (
-            <CardList cards={visibleCards} tab={tab} onToggleDone={handleToggleCardDone} />
+            <CardList
+              cards={visibleCards}
+              tab={tab}
+              onToggleDone={handleToggleCardDone}
+              readOnly={viewerRole === 'partner'}
+            />
           ) : (
             <NotesView
               notes={visibleNotes}

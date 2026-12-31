@@ -112,6 +112,7 @@ export function NotesView({
             <article
               key={note.id}
               data-tone={tone}
+              data-owner={isShared ? 'both' : isMine ? 'self' : 'other'}
               className={`list-card note-card ${note.done ? 'is-done' : ''}`}
               style={{ '--card-idx': idx } as CSSProperties}
             >

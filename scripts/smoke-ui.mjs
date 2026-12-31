@@ -148,6 +148,26 @@ async function main() {
     const initialNotes = await page.locator('.note-card').count();
     assert(initialNotes === 2, `expected 2 open demo notes, got ${initialNotes}`);
     assert((await page.locator('.ics-chip-btn').count()) === 0, 'expected 0 redundant .ics calendar buttons');
+
+    // Quick note owner distinction: every card carries a data-owner marker and
+    // the left accent bar must differ between owners.
+    const ownerMarks = await page.$$eval('.note-card', (els) =>
+      els.map((el) => ({
+        owner: el.getAttribute('data-owner'),
+        accent: getComputedStyle(el, '::before').backgroundColor,
+      })),
+    );
+    assert(ownerMarks.length === initialNotes, 'expected a data-owner marker on every quick note card');
+    assert(
+      ownerMarks.every((m) => m.owner === 'self' || m.owner === 'other' || m.owner === 'both'),
+      `unexpected data-owner values: ${ownerMarks.map((m) => m.owner).join(',')}`,
+    );
+    const selfAccent = ownerMarks.find((m) => m.owner === 'self')?.accent;
+    const bothAccent = ownerMarks.find((m) => m.owner === 'both')?.accent;
+    assert(
+      Boolean(selfAccent) && Boolean(bothAccent) && selfAccent !== bothAccent,
+      `expected distinct left accent bars per owner, got self=${selfAccent} both=${bothAccent}`,
+    );
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'smoke_notes.png') });
     }

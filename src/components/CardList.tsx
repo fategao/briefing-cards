@@ -8,9 +8,10 @@ interface CardListProps {
   cards: MergedCard[];
   tab: CardTab;
   onToggleDone: (card: MergedCard) => void;
+  readOnly?: boolean;
 }
 
-export function CardList({ cards, tab, onToggleDone }: CardListProps) {
+export function CardList({ cards, tab, onToggleDone, readOnly = false }: CardListProps) {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   if (cards.length === 0) {
@@ -48,14 +49,16 @@ export function CardList({ cards, tab, onToggleDone }: CardListProps) {
             style={{ '--card-idx': idx } as CSSProperties}
           >
             <div className="list-card-top">
-              <button
-                type="button"
-                className={`check-circle ${card.done ? 'is-checked' : ''}`}
-                onClick={() => onToggleDone(card)}
-                aria-label={card.done ? `恢复未完成：${card.title}` : `标记已完成：${card.title}`}
-              >
-                <CheckIcon animated width={13} height={13} strokeWidth={2.3} />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className={`check-circle ${card.done ? 'is-checked' : ''}`}
+                  onClick={() => onToggleDone(card)}
+                  aria-label={card.done ? `恢复未完成：${card.title}` : `标记已完成：${card.title}`}
+                >
+                  <CheckIcon animated width={13} height={13} strokeWidth={2.3} />
+                </button>
+              )}
 
               <div
                 className="list-card-main"

@@ -1,5 +1,16 @@
 import type { PersonRole, PushWorkerConfig, QuickNote } from '../types';
 
+/** Per-step timeouts (ms). Every Web Push step is bounded so the UI never hangs on 连接中… */
+export const PUSH_STEP_TIMEOUTS = {
+  permission: 15_000,
+  vapidKey: 12_000,
+  serviceWorker: 10_000,
+  subscribe: 15_000,
+  report: 12_000,
+  reminder: 12_000,
+  testPush: 12_000,
+} as const;
+
 export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
   const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -21,17 +32,90 @@ export function isWebPushSupported(): boolean {
   );
 }
 
-async function ensureServiceWorkerReady(timeoutMs = 10_000): Promise<ServiceWorkerRegistration> {
-  const existing = await navigator.serviceWorker.getRegistration();
-  if (!existing) {
-    await navigator.serviceWorker.register('./sw.js');
+function isAbortError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { name?: string }).name === 'AbortError'
+  );
+}
+
+function timeoutMessage(step: string, timeoutMs: number, hint = '请稍后重试'): string {
+  return `${step}超时（${Math.round(timeoutMs / 1000)} 秒未响应），${hint}`;
+}
+
+/**
+ * Reject with a clear Chinese timeout error when the wrapped promise is too slow.
+ * The underlying promise is not cancellable, but the caller always stops waiting.
+ */
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  step: string,
+  hint = '请稍后重试',
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(timeoutMessage(step, timeoutMs, hint)));
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+/** fetch() bounded by AbortController; aborts are surfaced as Chinese timeout errors. */
+export async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = PUSH_STEP_TIMEOUTS.report,
+  step = '网络请求',
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (isAbortError(err)) {
+      throw new Error(timeoutMessage(step, timeoutMs, '请检查网络后重试'));
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return await Promise.race([
-    navigator.serviceWorker.ready,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Service Worker 激活超时，请刷新页面重试')), timeoutMs),
-    ),
-  ]);
+}
+
+async function ensureServiceWorkerReady(
+  timeoutMs = PUSH_STEP_TIMEOUTS.serviceWorker,
+): Promise<ServiceWorkerRegistration> {
+  const readyPromise = (async () => {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (!existing) {
+      await navigator.serviceWorker.register('./sw.js');
+    }
+    return await navigator.serviceWorker.ready;
+  })();
+  return await withTimeout(
+    readyPromise,
+    timeoutMs,
+    'Service Worker 激活',
+    '请刷新页面后重试',
+  );
 }
 
 export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
@@ -66,7 +150,15 @@ export async function subscribeWebPush(
 
   let perm: NotificationPermission;
   try {
-    perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    perm =
+      Notification.permission === 'granted'
+        ? 'granted'
+        : await withTimeout(
+            Promise.resolve(Notification.requestPermission()),
+            PUSH_STEP_TIMEOUTS.permission,
+            '通知权限申请',
+            '请在弹窗中确认授权',
+          );
   } catch (err) {
     return { ok: false, error: `[通知权限] ${formatErr(err)}` };
   }
@@ -76,9 +168,14 @@ export async function subscribeWebPush(
 
   let publicKey = '';
   try {
-    const keyRes = await fetch(workerEndpoint(cfg, '/vapid-public-key'), {
-      headers: { Authorization: `Bearer ${cfg.push_token}` },
-    });
+    const keyRes = await fetchWithTimeout(
+      workerEndpoint(cfg, '/vapid-public-key'),
+      {
+        headers: { Authorization: `Bearer ${cfg.push_token}` },
+      },
+      PUSH_STEP_TIMEOUTS.vapidKey,
+      '获取公钥',
+    );
     if (!keyRes.ok) {
       return { ok: false, error: `[获取公钥] HTTP ${keyRes.status}` };
     }
@@ -93,7 +190,12 @@ export async function subscribeWebPush(
 
   let reg: ServiceWorkerRegistration;
   try {
-    reg = await ensureServiceWorkerReady();
+    reg = await withTimeout(
+      ensureServiceWorkerReady(PUSH_STEP_TIMEOUTS.serviceWorker),
+      PUSH_STEP_TIMEOUTS.serviceWorker,
+      'Service Worker 激活',
+      '请刷新页面后重试',
+    );
   } catch (err) {
     return { ok: false, error: `[SW激活] ${formatErr(err)}` };
   }
@@ -101,7 +203,11 @@ export async function subscribeWebPush(
   let sub: PushSubscription;
   try {
     const desiredKey = urlBase64ToUint8Array(publicKey);
-    const existing = await reg.pushManager.getSubscription();
+    const existing = await withTimeout(
+      reg.pushManager.getSubscription(),
+      PUSH_STEP_TIMEOUTS.subscribe,
+      '推送订阅查询',
+    );
     let keyMatches = false;
     if (existing?.options?.applicationServerKey) {
       const existingBytes = new Uint8Array(existing.options.applicationServerKey);
@@ -118,24 +224,33 @@ export async function subscribeWebPush(
       if (existing) {
         await existing.unsubscribe().catch(() => undefined);
       }
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: desiredKey,
-      });
+      sub = await withTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: desiredKey,
+        }),
+        PUSH_STEP_TIMEOUTS.subscribe,
+        'Edge 推送注册',
+      );
     }
   } catch (err) {
     return { ok: false, error: `[Edge推送注册] ${formatErr(err)}` };
   }
 
   try {
-    const subRes = await fetch(workerEndpoint(cfg, '/subscribe'), {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cfg.push_token}`,
-        'Content-Type': 'application/json',
+    const subRes = await fetchWithTimeout(
+      workerEndpoint(cfg, '/subscribe'),
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.push_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ subscription: sub.toJSON(), role }),
       },
-      body: JSON.stringify({ subscription: sub.toJSON(), role }),
-    });
+      PUSH_STEP_TIMEOUTS.report,
+      '上报订阅',
+    );
     if (!subRes.ok) {
       return { ok: false, error: `[上报订阅] HTTP ${subRes.status}` };
     }
@@ -154,10 +269,19 @@ export async function syncReminderToWorker(cfg: PushWorkerConfig, note: QuickNot
   };
 
   if (note.deleted || note.done || !note.remind_at) {
-    await fetch(workerEndpoint(cfg, `/reminders/${encodeURIComponent(note.id)}`), {
-      method: 'DELETE',
-      headers,
-    });
+    try {
+      await fetchWithTimeout(
+        workerEndpoint(cfg, `/reminders/${encodeURIComponent(note.id)}`),
+        {
+          method: 'DELETE',
+          headers,
+        },
+        PUSH_STEP_TIMEOUTS.reminder,
+        '取消提醒',
+      );
+    } catch (err) {
+      throw new Error(`[取消提醒] ${formatErr(err)}`);
+    }
     return;
   }
 
@@ -166,33 +290,52 @@ export async function syncReminderToWorker(cfg: PushWorkerConfig, note: QuickNot
     return;
   }
 
-  await fetch(workerEndpoint(cfg, '/reminders'), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      id: note.id,
-      title: note.title,
-      body: note.body,
-      remindAt: note.remind_at,
-      remindTo: note.remind_to ?? note.owner ?? 'me',
-    }),
-  });
+  try {
+    await fetchWithTimeout(
+      workerEndpoint(cfg, '/reminders'),
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          id: note.id,
+          title: note.title,
+          body: note.body,
+          remindAt: note.remind_at,
+          remindTo: note.remind_to ?? note.owner ?? 'me',
+        }),
+      },
+      PUSH_STEP_TIMEOUTS.reminder,
+      '提醒同步',
+    );
+  } catch (err) {
+    throw new Error(`[提醒同步] ${formatErr(err)}`);
+  }
 }
 
 export async function sendTestPush(
   cfg: PushWorkerConfig,
   role?: PersonRole,
 ): Promise<{ ok: boolean; sent: number; total: number; error?: string }> {
-  const res = await fetch(workerEndpoint(cfg, '/test-push'), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${cfg.push_token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(role ? { role } : {}),
-  });
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(
+      workerEndpoint(cfg, '/test-push'),
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.push_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(role ? { role } : {}),
+      },
+      PUSH_STEP_TIMEOUTS.testPush,
+      '测试推送',
+    );
+  } catch (err) {
+    return { ok: false, sent: 0, total: 0, error: `[测试推送] ${formatErr(err)}` };
+  }
   if (!res.ok) {
-    return { ok: false, sent: 0, total: 0, error: `HTTP ${res.status}` };
+    return { ok: false, sent: 0, total: 0, error: `[测试推送] HTTP ${res.status}` };
   }
   const data = (await res.json()) as { ok?: boolean; sent?: number; total?: number };
   return {

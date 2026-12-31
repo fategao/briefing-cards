@@ -1723,6 +1723,135 @@ input:focus-visible,
   color: var(--success-ink);
 }
 
+/* --------------------------------------------------------------------------
+   Quick Note Owner Distinction (Self / Other / Both)
+   Strong left accent bar + tinted paper + matching owner pill.
+   Light-only warm porcelain palette:
+     self  = sage / forest green
+     other = warm terracotta / coral rose
+     both  = warm honey / amber
+   -------------------------------------------------------------------------- */
+.note-card[data-owner='self'] {
+  background: #f2f7f3;
+  border-color: #cddfd3;
+  padding-left: 21px;
+}
+
+.note-card[data-owner='other'] {
+  background: #fdf3ef;
+  border-color: #eed6cc;
+  padding-left: 21px;
+}
+
+.note-card[data-owner='both'] {
+  background: #fdf6e8;
+  border-color: #ecd9ae;
+  padding-left: 21px;
+}
+
+/* Reset the generic tone stripe for quick notes (same specificity as
+   .list-card[data-tone='...']::before but declared later, so it wins). */
+.note-card::before,
+.note-card[data-tone]::before {
+  width: 5px;
+  background: transparent;
+}
+
+/* Owner accent bars: self = sage/forest green, other = terracotta, both = honey amber. */
+.note-card[data-owner='self']::before {
+  background: #2f6b57;
+}
+
+.note-card[data-owner='other']::before {
+  background: #c1603c;
+}
+
+.note-card[data-owner='both']::before {
+  background: #c68a1e;
+}
+
+/* Matching owner pills keep the same hue family as the accent bar. */
+.note-card[data-owner='self'] .pill-owner-me {
+  background: #dcebe1;
+  color: #1d4b3c;
+  box-shadow: inset 0 0 0 1px #bcd8c8;
+}
+
+.note-card[data-owner='other'] .pill-owner-ta {
+  background: #f7ddd2;
+  color: #8f3e27;
+  box-shadow: inset 0 0 0 1px #eac3b4;
+}
+
+.note-card[data-owner='both'] .pill-owner-both {
+  background: #f7e4b9;
+  color: #7a4f07;
+  box-shadow: inset 0 0 0 1px #e8ce94;
+}
+
+/* Reminder urgency pills must stay readable on tinted note paper. */
+.note-card[data-owner='self'] .pill-risk,
+.note-card[data-owner='other'] .pill-risk,
+.note-card[data-owner='both'] .pill-risk {
+  background: var(--risk-soft);
+  color: var(--risk-ink);
+  box-shadow: inset 0 0 0 1px var(--risk-border);
+}
+
+.note-card[data-owner='self'] .pill-urgent,
+.note-card[data-owner='other'] .pill-urgent,
+.note-card[data-owner='both'] .pill-urgent {
+  background: var(--urgent-soft);
+  color: var(--urgent-ink);
+  box-shadow: inset 0 0 0 1px #e8d3b4;
+}
+
+.note-card[data-owner='self'] .pill-soon,
+.note-card[data-owner='other'] .pill-soon,
+.note-card[data-owner='both'] .pill-soon {
+  background: var(--surface-pure);
+  color: var(--slate-ink);
+  box-shadow: inset 0 0 0 1px var(--slate-border);
+}
+
+.note-card[data-owner='self'] .pill-sync,
+.note-card[data-owner='other'] .pill-sync,
+.note-card[data-owner='both'] .pill-sync {
+  background: var(--urgent-soft);
+  color: var(--urgent-ink);
+  box-shadow: inset 0 0 0 1px #e8d3b4;
+}
+
+/* Completed notes stay muted, owner accent bar included. */
+.note-card.is-done,
+.note-card.is-done[data-owner='self'],
+.note-card.is-done[data-owner='other'],
+.note-card.is-done[data-owner='both'] {
+  background: #faf8f3;
+  border-color: var(--hairline);
+  opacity: 0.76;
+}
+
+.note-card.is-done[data-owner='self']::before {
+  background: #b9cfc1;
+}
+
+.note-card.is-done[data-owner='other']::before {
+  background: #e3c2b5;
+}
+
+.note-card.is-done[data-owner='both']::before {
+  background: #e4cd9d;
+}
+
+.note-card.is-done .pill-owner-me,
+.note-card.is-done .pill-owner-ta,
+.note-card.is-done .pill-owner-both {
+  background: var(--surface-high);
+  color: var(--ink-muted);
+  box-shadow: none;
+}
+
 .remind-target-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
