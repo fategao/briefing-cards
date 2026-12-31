@@ -4,8 +4,10 @@ import type { MergedNote, PersonRole } from '../types';
 import { resolveNoteBadgeRole } from './notes';
 
 export const ALARM_CHANNEL_ID = 'briefing-alarms-v1';
+const TEST_ALARM_ID = 2_147_483_001;
 
 let channelReady = false;
+let syncChain: Promise<number> = Promise.resolve(0);
 
 export function isNativeApp(): boolean {
   try {
@@ -87,35 +89,57 @@ export function selectAlarmsForRole(
   return result;
 }
 
-export async function syncNativeAlarms(notes: MergedNote[], viewerRole: PersonRole): Promise<void> {
-  if (!isNativeApp()) return;
-  const granted = await getNativeAlarmPermissionGranted();
-  if (!granted) return;
-  await ensureNativeAlarmChannel();
+/**
+ * Serialized alarm sync to prevent overlapping cancel/schedule races when
+ * local optimistic updates and remote Gitee refreshes happen back-to-back.
+ * Returns the number of alarms actually pending after sync.
+ */
+export function syncNativeAlarms(notes: MergedNote[], viewerRole: PersonRole): Promise<number> {
+  if (!isNativeApp()) return Promise.resolve(0);
+  const run = async (): Promise<number> => {
+    const granted = await getNativeAlarmPermissionGranted();
+    if (!granted) return 0;
+    await ensureNativeAlarmChannel();
 
-  const desired = selectAlarmsForRole(notes, viewerRole);
-  const pendingRes = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
-  const pendingIds = (pendingRes.notifications || []).map((n) => n.id);
-  // Cancel existing alarms (keep test alarm id 2147483001 untouched if scheduled).
-  const toCancel = pendingIds
-    .filter((id) => id !== 2_147_483_001)
-    .map((id) => ({ id }));
-  if (toCancel.length > 0) {
-    await LocalNotifications.cancel({ notifications: toCancel }).catch(() => undefined);
-  }
+    const desired = selectAlarmsForRole(notes, viewerRole);
+    const desiredIds = new Set(desired.map((d) => d.id));
 
-  if (desired.length === 0) return;
+    const pendingRes = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
+    const pendingIds = (pendingRes.notifications || []).map((n) => n.id);
 
-  const schemas: LocalNotificationSchema[] = desired.map((item) => ({
-    id: item.id,
-    title: item.title,
-    body: item.body,
-    channelId: ALARM_CHANNEL_ID,
-    schedule: { at: new Date(item.atMs), allowWhileIdle: true },
-    extra: { noteId: item.noteId },
-  }));
+    // Only cancel stale alarms that are no longer desired (and never touch test alarm).
+    const toCancel = pendingIds
+      .filter((id) => id !== TEST_ALARM_ID && !desiredIds.has(id))
+      .map((id) => ({ id }));
+    if (toCancel.length > 0) {
+      await LocalNotifications.cancel({ notifications: toCancel }).catch(() => undefined);
+    }
 
-  await LocalNotifications.schedule({ notifications: schemas });
+    if (desired.length > 0) {
+      // Cancel + re-schedule desired ids cleanly so edits to title/time take effect.
+      await LocalNotifications.cancel({
+        notifications: desired.map((d) => ({ id: d.id })),
+      }).catch(() => undefined);
+
+      const schemas: LocalNotificationSchema[] = desired.map((item) => ({
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        channelId: ALARM_CHANNEL_ID,
+        autoCancel: true,
+        schedule: { at: new Date(item.atMs), allowWhileIdle: true },
+        extra: { noteId: item.noteId },
+      }));
+
+      await LocalNotifications.schedule({ notifications: schemas });
+    }
+
+    const afterRes = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
+    return (afterRes.notifications || []).filter((n) => n.id !== TEST_ALARM_ID).length;
+  };
+
+  syncChain = syncChain.then(run, run);
+  return syncChain;
 }
 
 export async function sendTestNativeAlarm(): Promise<{ ok: boolean; error?: string }> {
@@ -129,10 +153,11 @@ export async function sendTestNativeAlarm(): Promise<{ ok: boolean; error?: stri
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: 2_147_483_001,
+          id: TEST_ALARM_ID,
           title: '近期待办 · 闹钟测试',
           body: '本地系统闹钟提醒正常，关掉 App 也会准点响！',
           channelId: ALARM_CHANNEL_ID,
+          autoCancel: true,
           schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
         },
       ],

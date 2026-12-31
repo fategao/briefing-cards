@@ -188,6 +188,7 @@ export function App() {
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
+  const [nativeAlarmCount, setNativeAlarmCount] = useState<number>(0);
 
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -251,8 +252,10 @@ export function App() {
 
   useEffect(() => {
     if (demo || !nativeApp) return;
-    void syncNativeAlarms(openNotes, viewerRole);
-  }, [demo, nativeApp, openNotes, viewerRole]);
+    void syncNativeAlarms(openNotes, viewerRole)
+      .then((count) => setNativeAlarmCount(count))
+      .catch(() => undefined);
+  }, [demo, nativeApp, openNotes, viewerRole, pushSubscribed]);
 
   useEffect(() => {
     if (demo || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -573,8 +576,9 @@ export function App() {
           return { ok: false, message: msg };
         }
         setPushSubscribed(true);
-        await syncNativeAlarms(openNotes, viewerRole);
-        const okMsg = '本地系统闹钟已开启，离线/关掉 App 也会准点响铃震动';
+        const count = await syncNativeAlarms(openNotes, viewerRole);
+        setNativeAlarmCount(count);
+        const okMsg = `本地系统闹钟已开启（已挂起 ${count} 个提醒）`;
         showToast({ kind: 'info', message: okMsg });
         return { ok: true, message: okMsg };
       } catch (err) {
@@ -619,8 +623,14 @@ export function App() {
       setPushBusy(true);
       try {
         const res = await sendTestNativeAlarm();
+        let count = nativeAlarmCount;
+        if (res.ok) {
+          setPushSubscribed(true);
+          count = await syncNativeAlarms(openNotes, viewerRole).catch(() => 0);
+          setNativeAlarmCount(count);
+        }
         const msg = res.ok
-          ? '3 秒后将触发本地测试闹钟，请锁屏或切回桌面等待'
+          ? `3 秒后触发测试闹钟（已挂起 ${count} 个待办闹钟）`
           : res.error || '测试闹钟失败';
         showToast({ kind: 'info', message: msg });
         return { ok: res.ok, message: msg };
@@ -660,6 +670,7 @@ export function App() {
         initialConfig={config}
         pushAvailable={nativeApp || Boolean(pushConfig && isWebPushSupported())}
         isNativeApp={nativeApp}
+        nativeAlarmCount={nativeAlarmCount}
         pushSubscribed={pushSubscribed}
         pushBusy={pushBusy}
         onEnablePush={handleEnableBackgroundPush}

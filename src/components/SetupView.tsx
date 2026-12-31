@@ -10,6 +10,7 @@ interface SetupViewProps {
   pushSubscribed?: boolean;
   pushBusy?: boolean;
   isNativeApp?: boolean;
+  nativeAlarmCount?: number;
   onEnablePush?: () => Promise<{ ok: boolean; message: string }>;
   onTestPush?: () => Promise<{ ok: boolean; message: string }>;
   onSave: (cfg: GiteeConfig) => void;
@@ -22,6 +23,7 @@ export function SetupView({
   pushSubscribed = false,
   pushBusy = false,
   isNativeApp = false,
+  nativeAlarmCount = 0,
   onEnablePush,
   onTestPush,
   onSave,
@@ -177,7 +179,7 @@ export function SetupView({
                   <span className="push-bar-text">
                     {isNativeApp
                       ? pushSubscribed
-                        ? '本地系统闹钟已开启'
+                        ? `本地系统闹钟已开启（已挂起 ${nativeAlarmCount} 个）`
                         : '本地系统闹钟未开启'
                       : pushSubscribed
                         ? 'Edge 后台推送已开启'
