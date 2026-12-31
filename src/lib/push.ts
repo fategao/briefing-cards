@@ -1,4 +1,4 @@
-import type { PushWorkerConfig, QuickNote } from '../types';
+import type { PersonRole, PushWorkerConfig, QuickNote } from '../types';
 
 export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
@@ -58,6 +58,7 @@ function formatErr(err: unknown): string {
 
 export async function subscribeWebPush(
   cfg: PushWorkerConfig,
+  role: PersonRole = 'me',
 ): Promise<{ ok: boolean; count?: number; error?: string }> {
   if (!isWebPushSupported()) {
     return { ok: false, error: '当前浏览器不支持 PushManager / ServiceWorker（请用手机 Edge 打开）' };
@@ -119,7 +120,7 @@ export async function subscribeWebPush(
         Authorization: `Bearer ${cfg.push_token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ subscription: sub.toJSON() }),
+      body: JSON.stringify({ subscription: sub.toJSON(), role }),
     });
     if (!subRes.ok) {
       return { ok: false, error: `[上报订阅] HTTP ${subRes.status}` };
@@ -159,12 +160,14 @@ export async function syncReminderToWorker(cfg: PushWorkerConfig, note: QuickNot
       title: note.title,
       body: note.body,
       remindAt: note.remind_at,
+      remindTo: note.remind_to ?? note.owner ?? 'me',
     }),
   });
 }
 
 export async function sendTestPush(
   cfg: PushWorkerConfig,
+  role?: PersonRole,
 ): Promise<{ ok: boolean; sent: number; total: number; error?: string }> {
   const res = await fetch(workerEndpoint(cfg, '/test-push'), {
     method: 'POST',
@@ -172,6 +175,7 @@ export async function sendTestPush(
       Authorization: `Bearer ${cfg.push_token}`,
       'Content-Type': 'application/json',
     },
+    body: JSON.stringify(role ? { role } : {}),
   });
   if (!res.ok) {
     return { ok: false, sent: 0, total: 0, error: `HTTP ${res.status}` };

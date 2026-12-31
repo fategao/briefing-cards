@@ -44,11 +44,14 @@ import type {
   MergedCard,
   MergedNote,
   NotesDocument,
+  NotesOwnerFilter,
   NotesTab,
+  PersonRole,
   PhoneCheckEntry,
   PhoneChecksDocument,
   PushWorkerConfig,
   QuickNote,
+  RemindTarget,
 } from './types';
 
 const STORAGE_KEYS = {
@@ -97,6 +100,7 @@ function loadInitialConfig(): GiteeConfig | null {
         repo: fromHash.repo || 'wiki',
         branch: fromHash.branch || 'cards-data',
         token: fromHash.token,
+        role: fromHash.role || 'me',
       };
       writeStorage(STORAGE_KEYS.config, merged);
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -159,6 +163,7 @@ export function App() {
     demo ? {} : readStorage<Record<string, QuickNote>>(STORAGE_KEYS.pendingNotes, {}),
   );
   const [notesTab, setNotesTab] = useState<NotesTab>('open');
+  const [ownerFilter, setOwnerFilter] = useState<NotesOwnerFilter>('all');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<QuickNote | null>(null);
 
@@ -195,6 +200,8 @@ export function App() {
   const requiredCards = useMemo(() => filterCardsByTab(allCards, 'required'), [allCards]);
   const optionalCards = useMemo(() => filterCardsByTab(allCards, 'optional'), [allCards]);
   const doneCards = useMemo(() => filterCardsByTab(allCards, 'done'), [allCards]);
+
+  const viewerRole: PersonRole = demo ? 'me' : config?.role ?? 'me';
 
   const allNotes = useMemo(
     () => sortQuickNotes(mergeNotes(notesDoc, pendingNotes)),
@@ -414,7 +421,7 @@ export function App() {
   );
 
   const handleSaveNote = useCallback(
-    (draft: { title: string; body: string; remind_at: string | null }) => {
+    (draft: { title: string; body: string; remind_at: string | null; remind_to: RemindTarget }) => {
       const nowIso = new Date().toISOString();
       const nextNote: QuickNote = editingNote
         ? {
@@ -422,6 +429,8 @@ export function App() {
             title: draft.title,
             body: draft.body,
             remind_at: draft.remind_at,
+            remind_to: draft.remind_to,
+            owner: editingNote.owner ?? viewerRole,
             updated_at: nowIso,
           }
         : {
@@ -429,6 +438,8 @@ export function App() {
             title: draft.title,
             body: draft.body,
             remind_at: draft.remind_at,
+            remind_to: draft.remind_to,
+            owner: viewerRole,
             done: false,
             deleted: false,
             created_at: nowIso,
@@ -445,7 +456,7 @@ export function App() {
         message: editingNote ? '随记已更新' : '已记下一条随记',
       });
     },
-    [commitNoteMutation, editingNote, showToast],
+    [commitNoteMutation, editingNote, showToast, viewerRole],
   );
 
   const handleToggleNoteDone = useCallback(
@@ -518,7 +529,7 @@ export function App() {
     setPushBusy(true);
     setPushError('');
     try {
-      const res = await subscribeWebPush(pushConfig);
+      const res = await subscribeWebPush(pushConfig, viewerRole);
       if (!res.ok) {
         const msg = res.error || '后台推送开启失败';
         setPushError(msg);
@@ -546,7 +557,7 @@ export function App() {
     if (!pushConfig || pushBusy) return { ok: false, message: '' };
     setPushBusy(true);
     try {
-      const res = await sendTestPush(pushConfig);
+      const res = await sendTestPush(pushConfig, viewerRole);
       if (res.ok) {
         const msg = '测试通知已发送，请查看手机通知栏';
         showToast({ kind: 'info', message: msg });
@@ -589,7 +600,13 @@ export function App() {
   }
 
   const visibleCards = tab === 'required' ? requiredCards : tab === 'optional' ? optionalCards : doneCards;
-  const visibleNotes = notesTab === 'open' ? openNotes : doneNotes;
+  const tabNotes = notesTab === 'open' ? openNotes : doneNotes;
+  const visibleNotes = tabNotes.filter((n) => {
+    const ownerRole: PersonRole = n.owner === 'partner' ? 'partner' : 'me';
+    if (ownerFilter === 'self') return ownerRole === viewerRole;
+    if (ownerFilter === 'other') return ownerRole !== viewerRole;
+    return true;
+  });
   const pendingCount = Object.keys(pending).length + Object.keys(pendingNotes).length;
   const updatedShort = feed?.briefing_updated_text
     ? feed.briefing_updated_text.slice(5)
@@ -783,6 +800,9 @@ export function App() {
             <NotesView
               notes={visibleNotes}
               tab={notesTab}
+              viewerRole={viewerRole}
+              ownerFilter={ownerFilter}
+              onOwnerFilterChange={setOwnerFilter}
               onToggleDone={handleToggleNoteDone}
               onEdit={(n) => {
                 setEditingNote(n);
@@ -855,6 +875,7 @@ export function App() {
       {editorOpen && (
         <NoteEditorModal
           initialNote={editingNote}
+          viewerRole={viewerRole}
           onSave={handleSaveNote}
           onDelete={editingNote ? handleDeleteNote : undefined}
           onClose={() => {

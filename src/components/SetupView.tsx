@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { testGiteeConnection } from '../lib/gitee';
 import { parseSetupHash } from '../lib/sync';
-import type { GiteeConfig } from '../types';
+import type { GiteeConfig, PersonRole } from '../types';
 import { SetupBrandMark } from './Icons';
 
 interface SetupViewProps {
@@ -29,6 +29,7 @@ export function SetupView({
   const [repo, setRepo] = useState(initialConfig?.repo ?? 'wiki');
   const [branch, setBranch] = useState(initialConfig?.branch ?? 'cards-data');
   const [token, setToken] = useState(initialConfig?.token ?? '');
+  const [role, setRole] = useState<PersonRole>(initialConfig?.role ?? 'me');
   const [quickImport, setQuickImport] = useState('');
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +47,7 @@ export function SetupView({
       if (parsed.repo) setRepo(parsed.repo);
       if (parsed.branch) setBranch(parsed.branch);
       if (parsed.token) setToken(parsed.token);
+      if (parsed.role) setRole(parsed.role);
       setError('');
     }
   };
@@ -58,6 +60,7 @@ export function SetupView({
       repo: repo.trim(),
       branch: branch.trim() || 'cards-data',
       token: token.trim(),
+      role,
     };
     if (!cfg.owner || !cfg.repo || !cfg.token) {
       setError('请完整填写仓库路径与访问令牌。');
@@ -139,6 +142,26 @@ export function SetupView({
               required
             />
           </label>
+
+          <div className="field">
+            <span>本机身份（用于区分随记与推送对象）</span>
+            <div className="role-toggle-row" role="group" aria-label="选择本机身份">
+              <button
+                type="button"
+                className={`rem-chip ${role === 'me' ? 'is-selected' : ''}`}
+                onClick={() => setRole('me')}
+              >
+                主账号（我）
+              </button>
+              <button
+                type="button"
+                className={`rem-chip ${role === 'partner' ? 'is-selected' : ''}`}
+                onClick={() => setRole('partner')}
+              >
+                共享账号（TA）
+              </button>
+            </div>
+          </div>
 
           {error && <div className="setup-error">{error}</div>}
 

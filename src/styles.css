@@ -2181,6 +2181,58 @@ input:focus-visible,
   padding: 6px 10px;
 }
 
+/* Couple Mode Filters & Badges */
+.notes-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.owner-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.owner-filter-chip {
+  border: none;
+  background: var(--surface-low);
+  color: var(--ink-muted);
+  border-radius: var(--radius-pill);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background var(--dur-press) ease, color var(--dur-press) ease;
+}
+
+.owner-filter-chip.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pill-owner-me {
+  background: var(--surface-low);
+  color: var(--ink-secondary);
+}
+
+.pill-owner-ta {
+  background: #f6ebe6;
+  color: #8f3e27;
+}
+
+.remind-target-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.role-toggle-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
 /* ==========================================================================
    Minimalist Progressive Wheel DateTimePicker (v7)
    ========================================================================== */

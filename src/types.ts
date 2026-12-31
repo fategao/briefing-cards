@@ -2,12 +2,16 @@ export type CardSection = 'required' | 'optional' | 'expired';
 export type CardTab = 'required' | 'optional' | 'done';
 export type AppSpace = 'briefing' | 'notes';
 export type NotesTab = 'open' | 'done';
+export type PersonRole = 'me' | 'partner';
+export type RemindTarget = 'me' | 'partner' | 'both';
+export type NotesOwnerFilter = 'all' | 'self' | 'other';
 
 export interface GiteeConfig {
   owner: string;
   repo: string;
   branch: string;
   token: string;
+  role?: PersonRole;
 }
 
 export interface CardLink {
@@ -73,6 +77,8 @@ export interface QuickNote {
   deleted: boolean;
   created_at: string;
   updated_at: string;
+  owner?: PersonRole;
+  remind_to?: RemindTarget;
 }
 
 export interface NotesDocument {

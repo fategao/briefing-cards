@@ -123,6 +123,8 @@ export const DEMO_NOTES: NotesDocument = {
       deleted: false,
       created_at: '2026-12-30T10:00:00Z',
       updated_at: '2026-12-30T10:00:00Z',
+      owner: 'me',
+      remind_to: 'me',
     },
     {
       id: 'demo1002',
@@ -133,6 +135,8 @@ export const DEMO_NOTES: NotesDocument = {
       deleted: false,
       created_at: '2026-12-30T09:00:00Z',
       updated_at: '2026-12-30T09:00:00Z',
+      owner: 'partner',
+      remind_to: 'both',
     },
     {
       id: 'demo1003',

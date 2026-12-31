@@ -1,25 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../lib/reminders';
-import type { QuickNote } from '../types';
+import type { PersonRole, QuickNote, RemindTarget } from '../types';
 import { DateTimePicker } from './DateTimePicker';
 import { CloseIcon, TrashIcon } from './Icons';
 
 interface NoteEditorModalProps {
   initialNote: QuickNote | null;
-  onSave: (draft: { title: string; body: string; remind_at: string | null }) => void;
+  viewerRole: PersonRole;
+  onSave: (draft: { title: string; body: string; remind_at: string | null; remind_to: RemindTarget }) => void;
   onDelete?: (note: QuickNote) => void;
   onClose: () => void;
 }
 
 export function NoteEditorModal({
   initialNote,
+  viewerRole,
   onSave,
   onDelete,
   onClose,
 }: NoteEditorModalProps) {
+  const otherRole: PersonRole = viewerRole === 'me' ? 'partner' : 'me';
   const [title, setTitle] = useState(initialNote?.title ?? '');
   const [body, setBody] = useState(initialNote?.body ?? '');
   const [remindLocal, setRemindLocal] = useState(toDateTimeLocalValue(initialNote?.remind_at ?? null));
+  const [remindTo, setRemindTo] = useState<RemindTarget>(
+    initialNote?.remind_to ?? initialNote?.owner ?? viewerRole,
+  );
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -38,8 +44,14 @@ export function NoteEditorModal({
       return;
     }
     const remindIso = fromDateTimeLocalValue(remindLocal);
-    onSave({ title: cleanTitle, body: body.trim(), remind_at: remindIso });
+    onSave({ title: cleanTitle, body: body.trim(), remind_at: remindIso, remind_to: remindTo });
   };
+
+  const targetOptions: Array<{ value: RemindTarget; label: string }> = [
+    { value: viewerRole, label: '提醒我' },
+    { value: otherRole, label: '提醒TA' },
+    { value: 'both', label: '共同提醒' },
+  ];
 
   return (
     <div
@@ -105,6 +117,21 @@ export function NoteEditorModal({
           </label>
 
           <DateTimePicker value={remindLocal} onChange={setRemindLocal} />
+
+          {remindLocal && (
+            <div className="remind-target-row" role="group" aria-label="提醒对象">
+              {targetOptions.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`rem-chip ${remindTo === opt.value ? 'is-selected' : ''}`}
+                  onClick={() => setRemindTo(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {error && <div className="setup-error">{error}</div>}
 

@@ -32,6 +32,15 @@ function parseVapidJwk(env) {
   return JSON.parse(env.VAPID_PRIVATE_JWK);
 }
 
+function normalizeRole(value) {
+  return value === 'partner' ? 'partner' : 'me';
+}
+
+function normalizeTarget(value) {
+  if (value === 'partner' || value === 'both') return value;
+  return 'me';
+}
+
 function isAuthorized(request, env) {
   const expected = env.PUSH_AUTH_TOKEN;
   if (!expected) return false;
@@ -64,17 +73,25 @@ async function writeReminders(env, rems) {
   await env.BRIEFING_PUSH_KV.put(REMS_KEY, JSON.stringify(rems));
 }
 
-async function broadcastPush(env, payloadObj) {
+async function broadcastPush(env, payloadObj, target = 'both') {
   const subs = await readSubscriptions(env);
   if (subs.length === 0) {
-    return { sent: 0, total: 0, results: [] };
+    return { sent: 0, total: 0, matched: 0, results: [] };
   }
+  const matchedSubs = subs.filter((s) => {
+    if (target === 'both') return true;
+    return normalizeRole(s.role) === target;
+  });
+  if (matchedSubs.length === 0) {
+    return { sent: 0, total: subs.length, matched: 0, results: [] };
+  }
+
   const vapidJwk = parseVapidJwk(env);
   const subject = env.VAPID_SUBJECT || 'mailto:briefing-push@local.invalid';
   const results = [];
-  const alive = [];
+  const expiredEndpoints = new Set();
 
-  for (const sub of subs) {
+  for (const sub of matchedSubs) {
     try {
       const res = await sendWebPush({
         subscription: sub,
@@ -82,22 +99,27 @@ async function broadcastPush(env, payloadObj) {
         vapidJwk,
         subject,
       });
-      results.push({ endpointHost: new URL(sub.endpoint).host, ok: res.ok, status: res.status, expired: res.expired });
-      if (!res.expired) {
-        alive.push(sub);
+      results.push({
+        endpointHost: new URL(sub.endpoint).host,
+        role: normalizeRole(sub.role),
+        ok: res.ok,
+        status: res.status,
+        expired: res.expired,
+      });
+      if (res.expired) {
+        expiredEndpoints.add(sub.endpoint);
       }
     } catch (err) {
       results.push({ endpointHost: 'unknown', ok: false, status: 0, detail: String(err).slice(0, 120) });
-      alive.push(sub);
     }
   }
 
-  if (alive.length !== subs.length) {
-    await writeSubscriptions(env, alive);
+  if (expiredEndpoints.size > 0) {
+    await writeSubscriptions(env, subs.filter((s) => !expiredEndpoints.has(s.endpoint)));
   }
 
   const sent = results.filter((r) => r.ok).length;
-  return { sent, total: subs.length, results };
+  return { sent, total: subs.length, matched: matchedSubs.length, results };
 }
 
 export default {
@@ -114,6 +136,7 @@ export default {
         ok: true,
         service: 'briefing-cards-push',
         configured: Boolean(env.VAPID_PRIVATE_JWK && env.PUSH_AUTH_TOKEN),
+        mode: 'couple-role-v2',
       });
     }
 
@@ -130,6 +153,7 @@ export default {
       if (request.method === 'POST' && pathname === '/subscribe') {
         const body = await request.json();
         const sub = body?.subscription || body;
+        const role = normalizeRole(body?.role);
         if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
           return jsonResponse(request, { ok: false, error: 'Invalid PushSubscription' }, 400);
         }
@@ -141,11 +165,12 @@ export default {
             p256dh: String(sub.keys.p256dh),
             auth: String(sub.keys.auth),
           },
+          role,
           updatedAt: new Date().toISOString(),
         });
         await writeSubscriptions(env, filtered);
-        console.log(JSON.stringify({ event: 'subscribe', count: filtered.length }));
-        return jsonResponse(request, { ok: true, count: filtered.length });
+        console.log(JSON.stringify({ event: 'subscribe', role, count: filtered.length }));
+        return jsonResponse(request, { ok: true, role, count: filtered.length });
       }
 
       if (request.method === 'POST' && pathname === '/reminders') {
@@ -154,6 +179,7 @@ export default {
         const title = String(body?.title || '').trim();
         const noteBody = String(body?.body || '').trim();
         const remindAt = String(body?.remindAt || '').trim();
+        const remindTo = normalizeTarget(body?.remindTo);
         const remindMs = Date.parse(remindAt);
         if (!id || !title || Number.isNaN(remindMs)) {
           return jsonResponse(request, { ok: false, error: 'Missing id, title, or valid remindAt' }, 400);
@@ -164,12 +190,13 @@ export default {
           title: title.slice(0, 120),
           body: noteBody.slice(0, 240),
           remindAt: new Date(remindMs).toISOString(),
+          remindTo,
           sent: false,
           updatedAt: new Date().toISOString(),
         };
         await writeReminders(env, rems);
-        console.log(JSON.stringify({ event: 'reminder_upsert', id, remindAt: rems[id].remindAt }));
-        return jsonResponse(request, { ok: true, id, remindAt: rems[id].remindAt });
+        console.log(JSON.stringify({ event: 'reminder_upsert', id, remindTo, remindAt: rems[id].remindAt }));
+        return jsonResponse(request, { ok: true, id, remindTo, remindAt: rems[id].remindAt });
       }
 
       if (request.method === 'DELETE' && pathname.startsWith('/reminders/')) {
@@ -188,14 +215,27 @@ export default {
       }
 
       if (request.method === 'POST' && pathname === '/test-push') {
-        const summary = await broadcastPush(env, {
-          title: '随记后台推送已连通',
-          body: '退出 Edge 后，到点也会收到这条系统通知。',
-          tag: `test-${Date.now()}`,
-          url: './',
-        });
-        console.log(JSON.stringify({ event: 'test_push', ...summary }));
-        return jsonResponse(request, { ok: summary.sent > 0, ...summary });
+        let target = 'both';
+        try {
+          const body = await request.json();
+          if (body?.role === 'me' || body?.role === 'partner') {
+            target = body.role;
+          }
+        } catch {
+          // Allow empty POST body
+        }
+        const summary = await broadcastPush(
+          env,
+          {
+            title: '随记后台推送已连通',
+            body: '退出 Edge 后，到点也会收到这条系统通知。',
+            tag: `test-${Date.now()}`,
+            url: './',
+          },
+          target,
+        );
+        console.log(JSON.stringify({ event: 'test_push', target, ...summary }));
+        return jsonResponse(request, { ok: summary.sent > 0, target, ...summary });
       }
 
       return jsonResponse(request, { ok: false, error: 'Not Found' }, 404);
@@ -227,18 +267,23 @@ export default {
       }
       // Fire reminders due now or within the next 20s window to avoid 1-minute cron jitter lag
       if (targetMs <= nowMs + 20_000) {
-        const summary = await broadcastPush(env, {
-          title: `随记提醒：${item.title}`,
-          body: item.body || '打开随记查看或勾选完成',
-          tag: `note-${item.id}@${item.remindAt}`,
-          noteId: item.id,
-          url: './',
-        });
+        const remindTo = normalizeTarget(item.remindTo || 'both');
+        const summary = await broadcastPush(
+          env,
+          {
+            title: `随记提醒：${item.title}`,
+            body: item.body || '打开随记查看或勾选完成',
+            tag: `note-${item.id}@${item.remindAt}`,
+            noteId: item.id,
+            url: './',
+          },
+          remindTo,
+        );
         item.sent = true;
         item.sentAt = new Date(nowMs).toISOString();
         dirty = true;
         firedCount += 1;
-        console.log(JSON.stringify({ event: 'cron_push', id, sent: summary.sent, total: summary.total }));
+        console.log(JSON.stringify({ event: 'cron_push', id, remindTo, sent: summary.sent, matched: summary.matched }));
       }
     }
 

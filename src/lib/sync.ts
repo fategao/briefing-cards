@@ -168,6 +168,7 @@ export function parseSetupHash(hash: string): Partial<GiteeConfig> | null {
     if (typeof parsed.repo === 'string' && parsed.repo.trim()) cfg.repo = parsed.repo.trim();
     if (typeof parsed.branch === 'string' && parsed.branch.trim()) cfg.branch = parsed.branch.trim();
     if (typeof parsed.token === 'string' && parsed.token.trim()) cfg.token = parsed.token.trim();
+    if (parsed.role === 'me' || parsed.role === 'partner') cfg.role = parsed.role;
     return cfg.token ? cfg : null;
   } catch {
     return null;
