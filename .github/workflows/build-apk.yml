@@ -32,11 +32,6 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
       - name: Install dependencies
         run: npm ci
 
@@ -48,10 +43,14 @@ jobs:
       - name: Sync Capacitor Android project
         run: |
           mkdir -p android/app/src/main/assets android/app/src/main/res/xml
-          if ! npx cap sync android; then
-            echo "=== CAP SYNC FAILED ==="
-            npx cap doctor || true
-            exit 1
+          npx cap sync android 2>&1 | tee cap-sync.log
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMGR="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
           fi
 
       - name: Build debug APK
@@ -66,3 +65,12 @@ jobs:
           name: briefing-cards-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failure-log
+          path: cap-sync.log
+          if-no-files-found: ignore
+          retention-days: 7
