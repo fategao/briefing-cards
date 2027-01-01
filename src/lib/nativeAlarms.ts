@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { MergedNote, PersonRole } from '../types';
 import { resolveNoteBadgeRole } from './notes';
@@ -6,12 +6,31 @@ import { resolveNoteBadgeRole } from './notes';
 export const ALARM_CHANNEL_ID = 'briefing-alarms-v1';
 const TEST_ALARM_ID = 2_147_483_001;
 
+interface BriefingAlarmNativePlugin {
+  checkPermission(): Promise<{ granted: boolean }>;
+  requestPermission(): Promise<{ granted: boolean }>;
+  syncAlarms(options: {
+    alarms: Array<{ id: number; noteId: string; title: string; body: string; atMs: number }>;
+  }): Promise<{ count: number }>;
+  scheduleTest(): Promise<{ ok: boolean }>;
+}
+
+const BriefingAlarm = registerPlugin<BriefingAlarmNativePlugin>('BriefingAlarm');
+
 let channelReady = false;
 let syncChain: Promise<number> = Promise.resolve(0);
 
 export function isNativeApp(): boolean {
   try {
     return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+function hasCustomAlarmPlugin(): boolean {
+  try {
+    return isNativeApp() && Capacitor.isPluginAvailable('BriefingAlarm');
   } catch {
     return false;
   }
@@ -27,13 +46,13 @@ export function noteIdToAlarmInt(id: string): number {
 }
 
 export async function ensureNativeAlarmChannel(): Promise<void> {
-  if (!isNativeApp() || channelReady) return;
+  if (!isNativeApp() || hasCustomAlarmPlugin() || channelReady) return;
   try {
     await LocalNotifications.createChannel({
       id: ALARM_CHANNEL_ID,
       name: '随记准点提醒',
       description: '到点响铃、震动并弹出锁屏通知',
-      importance: 5,
+      importance: 4,
       visibility: 1,
       vibration: true,
       lights: true,
@@ -48,6 +67,10 @@ export async function ensureNativeAlarmChannel(): Promise<void> {
 export async function getNativeAlarmPermissionGranted(): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
+    if (hasCustomAlarmPlugin()) {
+      const res = await BriefingAlarm.checkPermission();
+      return Boolean(res.granted);
+    }
     const res = await LocalNotifications.checkPermissions();
     return res.display === 'granted';
   } catch {
@@ -58,6 +81,10 @@ export async function getNativeAlarmPermissionGranted(): Promise<boolean> {
 export async function requestNativeAlarmPermission(): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
+    if (hasCustomAlarmPlugin()) {
+      const res = await BriefingAlarm.requestPermission();
+      return Boolean(res.granted);
+    }
     await ensureNativeAlarmChannel();
     const res = await LocalNotifications.requestPermissions();
     return res.display === 'granted';
@@ -90,24 +117,28 @@ export function selectAlarmsForRole(
 }
 
 /**
- * Serialized alarm sync to prevent overlapping cancel/schedule races when
- * local optimistic updates and remote Gitee refreshes happen back-to-back.
- * Returns the number of alarms actually pending after sync.
+ * Serialized alarm sync. Uses custom BriefingAlarmPlugin (AlarmManager.setAlarmClock
+ * + VISIBILITY_PUBLIC + BigTextStyle + gentle TYPE_NOTIFICATION sound + WakeLock)
+ * when running inside v1.1+ APK, with fallback to LocalNotifications on older builds.
  */
 export function syncNativeAlarms(notes: MergedNote[], viewerRole: PersonRole): Promise<number> {
   if (!isNativeApp()) return Promise.resolve(0);
   const run = async (): Promise<number> => {
     const granted = await getNativeAlarmPermissionGranted();
     if (!granted) return 0;
-    await ensureNativeAlarmChannel();
 
     const desired = selectAlarmsForRole(notes, viewerRole);
-    const desiredIds = new Set(desired.map((d) => d.id));
 
+    if (hasCustomAlarmPlugin()) {
+      const res = await BriefingAlarm.syncAlarms({ alarms: desired });
+      return res.count ?? desired.length;
+    }
+
+    await ensureNativeAlarmChannel();
+    const desiredIds = new Set(desired.map((d) => d.id));
     const pendingRes = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
     const pendingIds = (pendingRes.notifications || []).map((n) => n.id);
 
-    // Only cancel stale alarms that are no longer desired (and never touch test alarm).
     const toCancel = pendingIds
       .filter((id) => id !== TEST_ALARM_ID && !desiredIds.has(id))
       .map((id) => ({ id }));
@@ -116,7 +147,6 @@ export function syncNativeAlarms(notes: MergedNote[], viewerRole: PersonRole): P
     }
 
     if (desired.length > 0) {
-      // Cancel + re-schedule desired ids cleanly so edits to title/time take effect.
       await LocalNotifications.cancel({
         notifications: desired.map((d) => ({ id: d.id })),
       }).catch(() => undefined);
@@ -125,6 +155,7 @@ export function syncNativeAlarms(notes: MergedNote[], viewerRole: PersonRole): P
         id: item.id,
         title: item.title,
         body: item.body,
+        largeBody: item.body,
         channelId: ALARM_CHANNEL_ID,
         autoCancel: true,
         schedule: { at: new Date(item.atMs), allowWhileIdle: true },
@@ -149,13 +180,18 @@ export async function sendTestNativeAlarm(): Promise<{ ok: boolean; error?: stri
     return { ok: false, error: '未授予通知权限，请在系统设置中开启「近期待办」的通知与声音' };
   }
   try {
+    if (hasCustomAlarmPlugin()) {
+      await BriefingAlarm.scheduleTest();
+      return { ok: true };
+    }
     await ensureNativeAlarmChannel();
     await LocalNotifications.schedule({
       notifications: [
         {
           id: TEST_ALARM_ID,
-          title: '近期待办 · 闹钟测试',
-          body: '本地系统闹钟提醒正常，关掉 App 也会准点响！',
+          title: '近期待办 · 提醒测试',
+          body: '准点触发 + 清脆提示音 + 锁屏完整详情正常！',
+          largeBody: '准点触发 + 清脆提示音 + 锁屏完整详情正常！',
           channelId: ALARM_CHANNEL_ID,
           autoCancel: true,
           schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
