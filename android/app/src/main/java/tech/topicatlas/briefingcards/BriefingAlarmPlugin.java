@@ -110,18 +110,27 @@ public class BriefingAlarmPlugin extends Plugin {
         downloadExecutor.execute(() -> {
             HttpURLConnection conn = null;
             try {
-                File outFile = new File(ctx.getCacheDir(), "briefing-cards-update.apk");
-                if (outFile.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    outFile.delete();
+                File cacheDir = ctx.getCacheDir();
+                File[] oldFiles = cacheDir.listFiles();
+                if (oldFiles != null) {
+                    for (File f : oldFiles) {
+                        if (f.getName().startsWith("briefing-cards-update") && f.getName().endsWith(".apk")) {
+                            //noinspection ResultOfMethodCallIgnored
+                            f.delete();
+                        }
+                    }
                 }
+                File outFile = new File(cacheDir, "briefing-cards-update-" + System.currentTimeMillis() + ".apk");
 
                 URL url = new URL(downloadUrl);
                 conn = (HttpURLConnection) url.openConnection();
+                conn.setUseCaches(false);
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(15_000);
                 conn.setReadTimeout(60_000);
-                conn.setRequestProperty("User-Agent", "briefing-cards-app/1.3");
+                conn.setRequestProperty("Cache-Control", "no-cache");
+                conn.setRequestProperty("Pragma", "no-cache");
+                conn.setRequestProperty("User-Agent", "briefing-cards-app/1.7");
                 int code = conn.getResponseCode();
                 if (code < 200 || code >= 300) {
                     JSObject ret = new JSObject();

@@ -163,26 +163,27 @@ export default {
 
     if (request.method === 'GET' && pathname === '/apk/version') {
       const ghRes = await fetch(
-        'https://github.com/fategao/briefing-cards/releases/download/apk-latest/app-version.json',
-        { headers: { 'User-Agent': 'briefing-cards-worker/1.0' } },
+        `https://github.com/fategao/briefing-cards/releases/download/apk-latest/app-version.json?cb=${Date.now()}`,
+        { headers: { 'User-Agent': 'briefing-cards-worker/1.0', 'Cache-Control': 'no-cache' }, cf: { cacheTtl: 0 } },
       );
       if (!ghRes.ok) {
         return jsonResponse(request, { ok: false, error: `Upstream HTTP ${ghRes.status}` }, 502);
       }
       const meta = await ghRes.json();
+      const vCode = Number(meta.versionCode) || 0;
       return jsonResponse(request, {
         ok: true,
-        versionCode: Number(meta.versionCode) || 0,
+        versionCode: vCode,
         versionName: String(meta.versionName || ''),
         updatedAt: String(meta.updatedAt || ''),
-        downloadUrl: `${url.origin}/apk/latest.apk`,
+        downloadUrl: `${url.origin}/apk/latest.apk?v=${vCode}`,
       });
     }
 
     if (request.method === 'GET' && pathname === '/apk/latest.apk') {
       const ghRes = await fetch(
-        'https://github.com/fategao/briefing-cards/releases/download/apk-latest/briefing-cards-latest.apk',
-        { headers: { 'User-Agent': 'briefing-cards-worker/1.0' } },
+        `https://github.com/fategao/briefing-cards/releases/download/apk-latest/briefing-cards-latest.apk?cb=${Date.now()}`,
+        { headers: { 'User-Agent': 'briefing-cards-worker/1.0', 'Cache-Control': 'no-cache' }, cf: { cacheTtl: 0 } },
       );
       if (!ghRes.ok || !ghRes.body) {
         return jsonResponse(request, { ok: false, error: `Upstream HTTP ${ghRes.status}` }, 502);
