@@ -1,10 +1,11 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { getOtherRoleLabel, resolveNoteBadgeRole } from '../lib/notes';
 import { formatRemindBadge } from '../lib/reminders';
 import type { MergedNote, NotesOwnerFilter, NotesTab, PersonRole } from '../types';
 import { BellIcon, CheckIcon, SparkleDoneIcon } from './Icons';
 
 interface NotesViewProps {
+  moodBar?: ReactNode;
   notes: MergedNote[];
   tab: NotesTab;
   viewerRole: PersonRole;
@@ -12,10 +13,12 @@ interface NotesViewProps {
   onOwnerFilterChange: (next: NotesOwnerFilter) => void;
   onToggleDone: (note: MergedNote) => void;
   onEdit: (note: MergedNote) => void;
+  onSnooze: (note: MergedNote, mode: '1h' | 'tomorrow9') => void;
   onOpenNew: () => void;
 }
 
 export function NotesView({
+  moodBar,
   notes,
   tab,
   viewerRole,
@@ -23,6 +26,7 @@ export function NotesView({
   onOwnerFilterChange,
   onToggleDone,
   onEdit,
+  onSnooze,
   onOpenNew,
 }: NotesViewProps) {
   const otherLabel = getOtherRoleLabel(viewerRole);
@@ -53,6 +57,7 @@ export function NotesView({
     const filterLabel = ownerFilter === 'self' ? '我' : otherLabel;
     return (
       <div className="notes-wrap">
+        {moodBar}
         {filterBar}
         <section className="empty-state">
           <div className="empty-icon" aria-hidden="true">
@@ -90,6 +95,7 @@ export function NotesView({
 
   return (
     <div className="notes-wrap">
+      {moodBar}
       {filterBar}
       <section className="list-stage">
         {notes.map((note, idx) => {
@@ -167,6 +173,24 @@ export function NotesView({
                   {note.body && <p className="list-card-preview">{note.body}</p>}
                 </div>
               </div>
+              {!note.done && rem.tone === 'due' && (
+                <div className="snooze-row" role="group" aria-label="快捷顺延提醒">
+                  <button
+                    type="button"
+                    className="snooze-chip"
+                    onClick={() => onSnooze(note, '1h')}
+                  >
+                    推迟 1 小时
+                  </button>
+                  <button
+                    type="button"
+                    className="snooze-chip"
+                    onClick={() => onSnooze(note, 'tomorrow9')}
+                  >
+                    明天 09:00
+                  </button>
+                </div>
+              )}
             </article>
           );
         })}

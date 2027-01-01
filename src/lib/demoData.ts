@@ -1,4 +1,4 @@
-import type { FeedDocument, NotesDocument } from '../types';
+import type { CoupleDocument, FeedDocument, NotesDocument } from '../types';
 
 /**
  * Strictly synthetic placeholder cards for local UI preview (`?demo=1`).
@@ -147,6 +147,63 @@ export const DEMO_NOTES: NotesDocument = {
       deleted: false,
       created_at: '2026-12-29T08:00:00Z',
       updated_at: '2026-12-29T16:00:00Z',
+    },
+  ],
+};
+
+export const DEMO_COUPLE: CoupleDocument = {
+  schema_version: 1,
+  updated_at: '2027-01-01T12:00:00Z',
+  statuses: {
+    me: {
+      code: 'thesis',
+      label: '写毕设',
+      note: '在图书馆 3 楼',
+      updated_at: new Date(Date.now() - 8 * 60_000).toISOString(),
+    },
+    partner: {
+      code: 'eat',
+      label: '吃饭啦',
+      note: '食堂一楼麻辣香锅',
+      updated_at: new Date(Date.now() - 25 * 60_000).toISOString(),
+    },
+  },
+  wishes: [
+    {
+      id: 'wish1001',
+      title: '周末去海边看一次日落',
+      category: 'go',
+      note: '记得带上外套和相机',
+      done: false,
+      done_at: null,
+      deleted: false,
+      created_by: 'partner',
+      created_at: '2027-01-01T08:00:00Z',
+      updated_at: '2027-01-01T08:00:00Z',
+    },
+    {
+      id: 'wish1002',
+      title: '去吃新开的那家寿喜锅',
+      category: 'eat',
+      note: '',
+      done: false,
+      done_at: null,
+      deleted: false,
+      created_by: 'me',
+      created_at: '2027-01-01T09:00:00Z',
+      updated_at: '2027-01-01T09:00:00Z',
+    },
+    {
+      id: 'wish1003',
+      title: '一起拼完 1000 片星空拼图',
+      category: 'do',
+      note: '装裱起来挂书桌旁',
+      done: true,
+      done_at: '2026-12-28',
+      deleted: false,
+      created_by: 'me',
+      created_at: '2026-12-20T10:00:00Z',
+      updated_at: '2026-12-28T15:00:00Z',
     },
   ],
 };

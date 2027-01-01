@@ -105,3 +105,33 @@ export function getQuickReminderPresets(now: Date = new Date()): Array<{ label: 
   });
   return presets;
 }
+
+export function computeSnoozeIso(mode: '1h' | 'tomorrow9', now: Date = new Date()): string {
+  const nowMs = now.getTime();
+  if (mode === '1h') {
+    const p = toShanghaiParts(nowMs + 60 * 60 * 1000);
+    return `${p.year}-${pad2(p.month)}-${pad2(p.day)}T${pad2(p.hour)}:${pad2(p.minute)}:00+08:00`;
+  }
+  const t = toShanghaiParts(nowMs + 24 * 60 * 60 * 1000);
+  return `${t.year}-${pad2(t.month)}-${pad2(t.day)}T09:00:00+08:00`;
+}
+
+export function getShanghaiTodayYmd(now: Date = new Date()): string {
+  const p = toShanghaiParts(now.getTime());
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+}
+
+export function formatRelativeStatusTime(iso?: string | null, now: Date = new Date()): string {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '';
+  const diffMin = Math.floor((now.getTime() - ms) / 60_000);
+  if (diffMin < 1) return '刚刚';
+  if (diffMin < 60) return `${diffMin} 分钟前`;
+  const target = toShanghaiParts(ms);
+  const current = toShanghaiParts(now.getTime());
+  const hm = `${pad2(target.hour)}:${pad2(target.minute)}`;
+  if (target.dayNum === current.dayNum) return `今天 ${hm}`;
+  if (target.dayNum === current.dayNum - 1) return `昨天 ${hm}`;
+  return `${pad2(target.month)}-${pad2(target.day)}`;
+}

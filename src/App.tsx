@@ -14,12 +14,29 @@ import {
   PlusIcon,
   RefreshIcon,
   SettingsIcon,
+  TodayIcon,
+  WishIcon,
 } from './components/Icons';
+import { MoodStrip } from './components/MoodStrip';
 import { NoteEditorModal } from './components/NoteEditorModal';
 import { NotesView } from './components/NotesView';
 import { SetupView } from './components/SetupView';
+import { TodayView } from './components/TodayView';
 import { WarningBanner } from './components/WarningBanner';
-import { DEMO_FEED, DEMO_NOTES } from './lib/demoData';
+import { WishEditorModal } from './components/WishEditorModal';
+import { WishesView } from './components/WishesView';
+import { DEMO_COUPLE, DEMO_FEED, DEMO_NOTES } from './lib/demoData';
+import {
+  countCouplePending,
+  CoupleSyncQueue,
+  emptyCouplePending,
+  isCardDueTodayOrOverdue,
+  isNoteDueTodayOrOverdue,
+  mergeStatuses,
+  mergeWishes,
+  sortWishes,
+  type CouplePendingPatch,
+} from './lib/couple';
 import { fetchGiteeJson, writeGiteeJson } from './lib/gitee';
 import {
   generateNoteId,
@@ -29,6 +46,7 @@ import {
   resolveNoteBadgeRole,
   sortQuickNotes,
 } from './lib/notes';
+import { computeSnoozeIso, getShanghaiTodayYmd } from './lib/reminders';
 import {
   checkNativeApkUpdate,
   downloadAndInstallNativeApk,
@@ -50,10 +68,13 @@ import {
 import type {
   AppSpace,
   CardTab,
+  CoupleDocument,
   FeedDocument,
   GiteeConfig,
   MergedCard,
   MergedNote,
+  MergedWish,
+  MoodStatus,
   NotesDocument,
   NotesOwnerFilter,
   NotesTab,
@@ -62,6 +83,10 @@ import type {
   PhoneChecksDocument,
   QuickNote,
   RemindTarget,
+  WishCategory,
+  WishCategoryFilter,
+  WishItem,
+  WishTab,
 } from './types';
 
 const STORAGE_KEYS = {
@@ -71,6 +96,8 @@ const STORAGE_KEYS = {
   pending: 'briefing_cards_pending_v1',
   notesDoc: 'briefing_cards_notes_v1',
   pendingNotes: 'briefing_cards_pending_notes_v1',
+  coupleDoc: 'briefing_cards_couple_v1',
+  pendingCouple: 'briefing_cards_pending_couple_v1',
   space: 'briefing_cards_space_v1',
 } as const;
 
@@ -139,6 +166,7 @@ function triggerHaptic(): void {
 type ToastInput =
   | { kind: 'card'; cardId: string; previousDone: boolean; message: string }
   | { kind: 'note'; previousNote: QuickNote; message: string }
+  | { kind: 'wish'; previousWish: WishItem; message: string }
   | { kind: 'info'; message: string };
 
 type ToastState = ToastInput & { key: number };
@@ -175,6 +203,18 @@ export function App() {
   const [ownerFilter, setOwnerFilter] = useState<NotesOwnerFilter>('all');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<QuickNote | null>(null);
+
+  // Couple state (mood stickers + wishlist)
+  const [coupleDoc, setCoupleDoc] = useState<CoupleDocument | null>(() =>
+    demo ? DEMO_COUPLE : readStorage<CoupleDocument | null>(STORAGE_KEYS.coupleDoc, null),
+  );
+  const [pendingCouple, setPendingCouple] = useState<CouplePendingPatch>(() =>
+    demo ? emptyCouplePending() : readStorage<CouplePendingPatch>(STORAGE_KEYS.pendingCouple, emptyCouplePending()),
+  );
+  const [wishTab, setWishTab] = useState<WishTab>('open');
+  const [wishCategoryFilter, setWishCategoryFilter] = useState<WishCategoryFilter>('all');
+  const [wishEditorOpen, setWishEditorOpen] = useState(false);
+  const [editingWish, setEditingWish] = useState<WishItem | null>(null);
 
   // Native alarm & in-app update state
   const [pushSubscribed, setPushSubscribed] = useState(false);
@@ -225,6 +265,27 @@ export function App() {
   const openNotes = useMemo(() => allNotes.filter((n) => !n.done), [allNotes]);
   const doneNotes = useMemo(() => allNotes.filter((n) => n.done), [allNotes]);
 
+  const coupleStatuses = useMemo(
+    () => mergeStatuses(coupleDoc, pendingCouple),
+    [coupleDoc, pendingCouple],
+  );
+  const allWishes = useMemo(
+    () => sortWishes(mergeWishes(coupleDoc, pendingCouple)),
+    [coupleDoc, pendingCouple],
+  );
+  const openWishes = useMemo(() => allWishes.filter((w) => !w.done), [allWishes]);
+  const doneWishes = useMemo(() => allWishes.filter((w) => w.done), [allWishes]);
+
+  const todayCards = useMemo(
+    () => allCards.filter((c) => isCardDueTodayOrOverdue(c)),
+    [allCards],
+  );
+  const todayNotes = useMemo(
+    () => openNotes.filter((n) => isNoteDueTodayOrOverdue(n)),
+    [openNotes],
+  );
+  const todayCount = todayCards.length + todayNotes.length;
+
   useEffect(() => {
     activeIdsRef.current = new Set((feed?.cards ?? []).map((c) => c.id));
   }, [feed]);
@@ -264,7 +325,14 @@ export function App() {
   }, [demo, nativeApp, openNotes, viewerRole, pushSubscribed]);
 
   const showSetup = !demo && (!config || showSettings);
-  const activeSubTabKey = space === 'briefing' ? `b:${tab}` : `n:${notesTab}`;
+  const activeSubTabKey =
+    space === 'briefing'
+      ? `b:${tab}`
+      : space === 'notes'
+        ? `n:${notesTab}`
+        : space === 'wishes'
+          ? `w:${wishTab}`
+          : '';
 
   useLayoutEffect(() => {
     if (showSetup) return;
@@ -289,6 +357,8 @@ export function App() {
     doneCards.length,
     openNotes.length,
     doneNotes.length,
+    openWishes.length,
+    doneWishes.length,
     showSetup,
   ]);
 
@@ -341,6 +411,30 @@ export function App() {
     });
   }, [config, demo]);
 
+  const coupleQueue = useMemo(() => {
+    if (demo || !config) return null;
+    return new CoupleSyncQueue({
+      debounceMs: 120,
+      maxRetries: 3,
+      initialPending: readStorage<CouplePendingPatch>(STORAGE_KEYS.pendingCouple, emptyCouplePending()),
+      readRemote: () => fetchGiteeJson<CoupleDocument>(config, 'couple.json'),
+      writeRemote: (doc, sha) =>
+        writeGiteeJson(config, 'couple.json', doc, 'sync: couple status and wishes', sha),
+      onPendingChange: (nextPending) => {
+        setPendingCouple(nextPending);
+        writeStorage(STORAGE_KEYS.pendingCouple, nextPending);
+      },
+      onSyncSuccess: (doc) => {
+        setCoupleDoc(doc);
+        writeStorage(STORAGE_KEYS.coupleDoc, doc);
+        setSyncError('');
+      },
+      onSyncError: (err) => {
+        setSyncError(`状态/心愿暂存本地，待联网重试（${err.message.slice(0, 60)}）`);
+      },
+    });
+  }, [config, demo]);
+
   const refreshFromRemote = useCallback(async (opts?: { activeOnly?: boolean }) => {
     if (demo || !config || refreshInflightRef.current) return;
     refreshInflightRef.current = true;
@@ -353,6 +447,9 @@ export function App() {
       }
       if (noteQueue && Object.keys(noteQueue.getPending()).length > 0) {
         flushTasks.push(noteQueue.flushNow().catch(() => undefined));
+      }
+      if (coupleQueue && countCouplePending(coupleQueue.getPending()) > 0) {
+        flushTasks.push(coupleQueue.flushNow().catch(() => undefined));
       }
       if (flushTasks.length > 0) {
         await Promise.all(flushTasks);
@@ -387,16 +484,27 @@ export function App() {
           }
         });
 
-      if (spaceRef.current === 'notes') {
-        tasks.push(loadNotes());
-        if (!activeOnly) {
-          tasks.push(loadFeed(), loadChecks());
-        }
+      const loadCouple = () =>
+        fetchGiteeJson<CoupleDocument>(config, 'couple.json').then((coupleRes) => {
+          coupleQueue?.setRemoteSnapshot(coupleRes.data, coupleRes.sha);
+          if (coupleRes.data) {
+            setCoupleDoc(coupleRes.data);
+            writeStorage(STORAGE_KEYS.coupleDoc, coupleRes.data);
+          }
+        });
+
+      const cur = spaceRef.current;
+      if (cur === 'notes') {
+        tasks.push(loadNotes(), loadCouple());
+        if (!activeOnly) tasks.push(loadFeed(), loadChecks());
+      } else if (cur === 'wishes') {
+        tasks.push(loadCouple());
+        if (!activeOnly) tasks.push(loadFeed(), loadChecks(), loadNotes());
+      } else if (cur === 'today') {
+        tasks.push(loadFeed(), loadChecks(), loadNotes(), loadCouple());
       } else {
         tasks.push(loadFeed(), loadChecks());
-        if (!activeOnly) {
-          tasks.push(loadNotes());
-        }
+        if (!activeOnly) tasks.push(loadNotes(), loadCouple());
       }
 
       const results = await Promise.allSettled(tasks);
@@ -411,7 +519,7 @@ export function App() {
       refreshInflightRef.current = false;
       setLoading(false);
     }
-  }, [checkQueue, config, demo, noteQueue]);
+  }, [checkQueue, config, coupleQueue, demo, noteQueue]);
 
   useEffect(() => {
     if (!demo && config) {
@@ -566,6 +674,125 @@ export function App() {
     [commitNoteMutation, showToast],
   );
 
+  const handleSnoozeNote = useCallback(
+    (note: MergedNote, mode: '1h' | 'tomorrow9') => {
+      const nowIso = new Date().toISOString();
+      const { pending_sync: _ignored, ...prevSnapshot } = note;
+      const nextRemindAt = computeSnoozeIso(mode);
+      commitNoteMutation({
+        ...prevSnapshot,
+        remind_at: nextRemindAt,
+        updated_at: nowIso,
+      });
+      triggerHaptic();
+      showToast({
+        kind: 'note',
+        previousNote: prevSnapshot,
+        message: mode === '1h' ? '已推迟 1 小时提醒' : '已顺延到明天 09:00',
+      });
+    },
+    [commitNoteMutation, showToast],
+  );
+
+  const commitWishMutation = useCallback(
+    (nextWish: WishItem) => {
+      if (demo) {
+        setPendingCouple((prev) => ({
+          ...prev,
+          wishes: { ...prev.wishes, [nextWish.id]: nextWish },
+        }));
+      } else if (coupleQueue) {
+        coupleQueue.upsertWish(nextWish);
+      }
+    },
+    [coupleQueue, demo],
+  );
+
+  const handleUpdateMyStatus = useCallback(
+    (status: MoodStatus) => {
+      triggerHaptic();
+      if (demo) {
+        setPendingCouple((prev) => ({
+          ...prev,
+          statuses: { ...prev.statuses, [viewerRole]: status },
+        }));
+      } else if (coupleQueue) {
+        coupleQueue.setStatus(viewerRole, status);
+      }
+      showToast({ kind: 'info', message: `已更新状态：${status.label}` });
+    },
+    [coupleQueue, demo, showToast, viewerRole],
+  );
+
+  const handleSaveWish = useCallback(
+    (draft: { title: string; category: WishCategory; note: string }) => {
+      const nowIso = new Date().toISOString();
+      const nextWish: WishItem = editingWish
+        ? {
+            ...editingWish,
+            title: draft.title,
+            category: draft.category,
+            note: draft.note,
+            updated_at: nowIso,
+          }
+        : {
+            id: generateNoteId(),
+            title: draft.title,
+            category: draft.category,
+            note: draft.note,
+            done: false,
+            done_at: null,
+            deleted: false,
+            created_by: viewerRole,
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+      triggerHaptic();
+      commitWishMutation(nextWish);
+      setWishEditorOpen(false);
+      setEditingWish(null);
+      showToast({ kind: 'info', message: editingWish ? '心愿已更新' : '已记下一个心愿' });
+    },
+    [commitWishMutation, editingWish, showToast, viewerRole],
+  );
+
+  const handleToggleWishDone = useCallback(
+    (wish: MergedWish) => {
+      const nowIso = new Date().toISOString();
+      const { pending_sync: _ignored, ...prevSnapshot } = wish;
+      const nextDone = !wish.done;
+      commitWishMutation({
+        ...prevSnapshot,
+        done: nextDone,
+        done_at: nextDone ? getShanghaiTodayYmd() : null,
+        updated_at: nowIso,
+      });
+      triggerHaptic();
+      showToast({
+        kind: 'wish',
+        previousWish: prevSnapshot,
+        message: nextDone ? '心愿已实现 ✨' : '已恢复为待实现心愿',
+      });
+    },
+    [commitWishMutation, showToast],
+  );
+
+  const handleDeleteWish = useCallback(
+    (wish: WishItem) => {
+      const nowIso = new Date().toISOString();
+      const prevSnapshot: WishItem = { ...wish };
+      commitWishMutation({ ...wish, deleted: true, updated_at: nowIso });
+      setWishEditorOpen(false);
+      setEditingWish(null);
+      showToast({
+        kind: 'wish',
+        previousWish: prevSnapshot,
+        message: '已删除心愿',
+      });
+    },
+    [commitWishMutation, showToast],
+  );
+
   const handleUndo = useCallback(() => {
     if (!toast) return;
     const ts = new Date().toISOString();
@@ -581,10 +808,12 @@ export function App() {
       }
     } else if (toast.kind === 'note') {
       commitNoteMutation({ ...toast.previousNote, updated_at: ts });
+    } else if (toast.kind === 'wish') {
+      commitWishMutation({ ...toast.previousWish, updated_at: ts });
     }
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(null);
-  }, [checkQueue, commitNoteMutation, demo, toast]);
+  }, [checkQueue, commitNoteMutation, commitWishMutation, demo, toast]);
 
   const handleEnableBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
     if (!nativeApp || pushBusy) return { ok: false, message: '' };
@@ -669,7 +898,14 @@ export function App() {
     if (ownerFilter === 'other') return badgeRole !== viewerRole;
     return true;
   });
-  const pendingCount = Object.keys(pending).length + Object.keys(pendingNotes).length;
+  const tabWishes = wishTab === 'open' ? openWishes : doneWishes;
+  const visibleWishes =
+    wishCategoryFilter === 'all'
+      ? tabWishes
+      : tabWishes.filter((w) => w.category === wishCategoryFilter);
+
+  const pendingCount =
+    Object.keys(pending).length + Object.keys(pendingNotes).length + countCouplePending(pendingCouple);
   const updatedShort = feed?.briefing_updated_text
     ? feed.briefing_updated_text.slice(5)
     : loading
@@ -683,11 +919,40 @@ export function App() {
         : loading
           ? '刷新中…'
           : `${updatedShort} 更新`
-      : demo
-        ? '演示模式 · 同步至 Obsidian 规划与备忘'
-        : loading
-          ? '同步中…'
-          : '双向同步 · Obsidian 手机随记';
+      : space === 'today'
+        ? demo
+          ? '今日聚焦 · 演示数据'
+          : loading
+            ? '同步中…'
+            : `今天共 ${todayCount} 项待处理`
+        : space === 'wishes'
+          ? demo
+            ? '小愿望清单 · 演示数据'
+            : loading
+              ? '同步中…'
+              : `已实现 ${doneWishes.length} 个小纪念`
+          : demo
+            ? '演示模式 · 同步至 Obsidian 规划与备忘'
+            : loading
+              ? '同步中…'
+              : '双向同步 · Obsidian 手机随记';
+
+  const titleText =
+    space === 'briefing'
+      ? '班级待办'
+      : space === 'today'
+        ? '今天'
+        : space === 'wishes'
+          ? '小愿望'
+          : '随记';
+
+  const moodBar = (
+    <MoodStrip
+      viewerRole={viewerRole}
+      statuses={coupleStatuses}
+      onUpdateMyStatus={handleUpdateMyStatus}
+    />
+  );
 
   const indicatorStyle = {
     '--indicator-x': `${indicator.x}px`,
@@ -698,7 +963,7 @@ export function App() {
     <div className="app-shell">
       <header className="top-bar">
         <div className="top-title-group">
-          <h1 className="app-title">{space === 'briefing' ? '班级待办' : '随记'}</h1>
+          <h1 className="app-title">{titleText}</h1>
           <span className="sync-meta">{statusText}</span>
         </div>
 
@@ -802,87 +1067,116 @@ export function App() {
         </div>
       )}
 
-      <div className="toolbar">
-        <div
-          className="tab-group"
-          role="tablist"
-          aria-label={space === 'briefing' ? '待办分类' : '随记分类'}
-          ref={tabGroupRef}
-        >
-          <span
-            className={`tab-indicator ${indicator.ready ? 'is-ready' : ''}`}
-            style={indicatorStyle}
-            aria-hidden="true"
-          />
-          {space === 'briefing' ? (
-            <>
-              <button
-                ref={(el) => {
-                  tabBtnRefs.current['b:required'] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={tab === 'required'}
-                className={`tab-btn ${tab === 'required' ? 'is-active' : ''}`}
-                onClick={() => setTab('required')}
-              >
-                近期必做 <span className="tab-num">{requiredCards.length}</span>
-              </button>
-              <button
-                ref={(el) => {
-                  tabBtnRefs.current['b:optional'] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={tab === 'optional'}
-                className={`tab-btn ${tab === 'optional' ? 'is-active' : ''}`}
-                onClick={() => setTab('optional')}
-              >
-                可选 <span className="tab-num">{optionalCards.length}</span>
-              </button>
-              <button
-                ref={(el) => {
-                  tabBtnRefs.current['b:done'] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={tab === 'done'}
-                className={`tab-btn ${tab === 'done' ? 'is-active' : ''}`}
-                onClick={() => setTab('done')}
-              >
-                已完成 <span className="tab-num">{doneCards.length}</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                ref={(el) => {
-                  tabBtnRefs.current['n:open'] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={notesTab === 'open'}
-                className={`tab-btn ${notesTab === 'open' ? 'is-active' : ''}`}
-                onClick={() => setNotesTab('open')}
-              >
-                待办 <span className="tab-num">{openNotes.length}</span>
-              </button>
-              <button
-                ref={(el) => {
-                  tabBtnRefs.current['n:done'] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={notesTab === 'done'}
-                className={`tab-btn ${notesTab === 'done' ? 'is-active' : ''}`}
-                onClick={() => setNotesTab('done')}
-              >
-                已完成 <span className="tab-num">{doneNotes.length}</span>
-              </button>
-            </>
-          )}
+      {space !== 'today' && (
+        <div className="toolbar">
+          <div
+            className="tab-group"
+            role="tablist"
+            aria-label={space === 'briefing' ? '待办分类' : space === 'wishes' ? '心愿分类' : '随记分类'}
+            ref={tabGroupRef}
+          >
+            <span
+              className={`tab-indicator ${indicator.ready ? 'is-ready' : ''}`}
+              style={indicatorStyle}
+              aria-hidden="true"
+            />
+            {space === 'briefing' ? (
+              <>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['b:required'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'required'}
+                  className={`tab-btn ${tab === 'required' ? 'is-active' : ''}`}
+                  onClick={() => setTab('required')}
+                >
+                  近期必做 <span className="tab-num">{requiredCards.length}</span>
+                </button>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['b:optional'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'optional'}
+                  className={`tab-btn ${tab === 'optional' ? 'is-active' : ''}`}
+                  onClick={() => setTab('optional')}
+                >
+                  可选 <span className="tab-num">{optionalCards.length}</span>
+                </button>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['b:done'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'done'}
+                  className={`tab-btn ${tab === 'done' ? 'is-active' : ''}`}
+                  onClick={() => setTab('done')}
+                >
+                  已完成 <span className="tab-num">{doneCards.length}</span>
+                </button>
+              </>
+            ) : space === 'wishes' ? (
+              <>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['w:open'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={wishTab === 'open'}
+                  className={`tab-btn ${wishTab === 'open' ? 'is-active' : ''}`}
+                  onClick={() => setWishTab('open')}
+                >
+                  心愿 <span className="tab-num">{openWishes.length}</span>
+                </button>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['w:done'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={wishTab === 'done'}
+                  className={`tab-btn ${wishTab === 'done' ? 'is-active' : ''}`}
+                  onClick={() => setWishTab('done')}
+                >
+                  已实现 <span className="tab-num">{doneWishes.length}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['n:open'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={notesTab === 'open'}
+                  className={`tab-btn ${notesTab === 'open' ? 'is-active' : ''}`}
+                  onClick={() => setNotesTab('open')}
+                >
+                  待办 <span className="tab-num">{openNotes.length}</span>
+                </button>
+                <button
+                  ref={(el) => {
+                    tabBtnRefs.current['n:done'] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={notesTab === 'done'}
+                  className={`tab-btn ${notesTab === 'done' ? 'is-active' : ''}`}
+                  onClick={() => setNotesTab('done')}
+                >
+                  已完成 <span className="tab-num">{doneNotes.length}</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <main className="main-stage">
         <div key={space} className="view-transition">
@@ -893,8 +1187,40 @@ export function App() {
               onToggleDone={handleToggleCardDone}
               readOnly={viewerRole === 'partner'}
             />
+          ) : space === 'today' ? (
+            <TodayView
+              moodBar={moodBar}
+              dueCards={todayCards}
+              dueNotes={todayNotes}
+              viewerRole={viewerRole}
+              onToggleCardDone={handleToggleCardDone}
+              onToggleNoteDone={handleToggleNoteDone}
+              onEditNote={(n) => {
+                setEditingNote(n);
+                setEditorOpen(true);
+              }}
+              onSnoozeNote={handleSnoozeNote}
+            />
+          ) : space === 'wishes' ? (
+            <WishesView
+              wishes={visibleWishes}
+              tab={wishTab}
+              viewerRole={viewerRole}
+              categoryFilter={wishCategoryFilter}
+              onCategoryFilterChange={setWishCategoryFilter}
+              onToggleDone={handleToggleWishDone}
+              onEdit={(w) => {
+                setEditingWish(w);
+                setWishEditorOpen(true);
+              }}
+              onOpenNew={() => {
+                setEditingWish(null);
+                setWishEditorOpen(true);
+              }}
+            />
           ) : (
             <NotesView
+              moodBar={moodBar}
               notes={visibleNotes}
               tab={notesTab}
               viewerRole={viewerRole}
@@ -905,6 +1231,7 @@ export function App() {
                 setEditingNote(n);
                 setEditorOpen(true);
               }}
+              onSnooze={handleSnoozeNote}
               onOpenNew={() => {
                 setEditingNote(null);
                 setEditorOpen(true);
@@ -914,16 +1241,21 @@ export function App() {
         </div>
       </main>
 
-      {space === 'notes' && (
+      {(space === 'notes' || space === 'wishes') && (
         <button
           type="button"
           className="fab-add"
           onClick={() => {
-            setEditingNote(null);
-            setEditorOpen(true);
+            if (space === 'wishes') {
+              setEditingWish(null);
+              setWishEditorOpen(true);
+            } else {
+              setEditingNote(null);
+              setEditorOpen(true);
+            }
           }}
-          aria-label="新建随记"
-          title="记一条随记"
+          aria-label={space === 'wishes' ? '新建心愿' : '新建随记'}
+          title={space === 'wishes' ? '写一个小愿望' : '记一条随记'}
         >
           <PlusIcon />
         </button>
@@ -951,8 +1283,20 @@ export function App() {
             aria-current={space === 'briefing' ? 'page' : undefined}
           >
             <InboxIcon />
-            <span>班级待办</span>
+            <span>待办</span>
             {requiredCards.length > 0 && <em className="nav-badge">{requiredCards.length}</em>}
+          </button>
+
+          <button
+            type="button"
+            data-nav="today"
+            className={`bottom-nav-btn ${space === 'today' ? 'is-active' : ''}`}
+            onClick={() => switchSpace('today')}
+            aria-current={space === 'today' ? 'page' : undefined}
+          >
+            <TodayIcon />
+            <span>今天</span>
+            {todayCount > 0 && <em className="nav-badge">{todayCount}</em>}
           </button>
 
           <button
@@ -965,6 +1309,18 @@ export function App() {
             <NoteIcon />
             <span>随记</span>
             {openNotes.length > 0 && <em className="nav-badge">{openNotes.length}</em>}
+          </button>
+
+          <button
+            type="button"
+            data-nav="wishes"
+            className={`bottom-nav-btn ${space === 'wishes' ? 'is-active' : ''}`}
+            onClick={() => switchSpace('wishes')}
+            aria-current={space === 'wishes' ? 'page' : undefined}
+          >
+            <WishIcon />
+            <span>愿望</span>
+            {openWishes.length > 0 && <em className="nav-badge">{openWishes.length}</em>}
           </button>
         </div>
       </nav>
@@ -979,6 +1335,19 @@ export function App() {
           onClose={() => {
             setEditorOpen(false);
             setEditingNote(null);
+          }}
+        />
+      )}
+
+      {wishEditorOpen && (
+        <WishEditorModal
+          initialWish={editingWish}
+          defaultCategory={wishCategoryFilter === 'all' ? 'go' : wishCategoryFilter}
+          onSave={handleSaveWish}
+          onDelete={editingWish ? handleDeleteWish : undefined}
+          onClose={() => {
+            setWishEditorOpen(false);
+            setEditingWish(null);
           }}
         />
       )}

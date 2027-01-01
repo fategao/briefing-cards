@@ -109,6 +109,26 @@ export function NoteIcon(props: IconProps) {
   );
 }
 
+export function TodayIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 19, height: 19, ...props })}>
+      <rect x="3" y="4" width="18" height="17" rx="3" />
+      <line x1="16" y1="2.5" x2="16" y2="6" />
+      <line x1="8" y1="2.5" x2="8" y2="6" />
+      <line x1="3" y1="9.5" x2="21" y2="9.5" />
+      <circle cx="12" cy="15" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function WishIcon(props: IconProps) {
+  return (
+    <svg {...baseProps({ width: 19, height: 19, ...props })}>
+      <path d="M12 20.5s-7-4.5-8.8-9.1C2 8.2 4.1 5 7.4 5c1.9 0 3.5 1 4.6 2.5C13.1 6 14.7 5 16.6 5 19.9 5 22 8.2 20.8 11.4 19 16 12 20.5 12 20.5Z" />
+    </svg>
+  );
+}
+
 export function TrashIcon(props: IconProps) {
   return (
     <svg {...baseProps({ width: 15, height: 15, ...props })}>

@@ -242,6 +242,36 @@ async function main() {
     await page.click('.sheet-icon-btn[aria-label="关闭"]');
     await page.click('.owner-filter-chip:has-text("全部")');
 
+    // Verify new overdue snooze chips & MoodStrip render on 随记
+    assert(await page.isVisible('.mood-strip'), 'mood strip not visible on 随记');
+    assert((await page.locator('.snooze-chip').count()) >= 2, 'expected overdue snooze chips on demo note');
+
+    // Switch to 今天 view
+    await page.click('button[data-nav="today"]');
+    await page.waitForTimeout(300);
+    assert(await page.isVisible('.mood-strip'), 'mood strip not visible on 今天');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_today.png') });
+    }
+
+    // Switch to 愿望 view, add a wish, verify no autoFocus
+    await page.click('button[data-nav="wishes"]');
+    await page.waitForTimeout(300);
+    const initialWishes = await page.locator('.wish-card').count();
+    assert(initialWishes === 2, `expected 2 open demo wishes, got ${initialWishes}`);
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'smoke_wishes.png') });
+    }
+    await page.click('.fab-add');
+    assert(await page.isVisible('.sheet-modal'), 'wish editor modal did not open');
+    const wishAutoFocused = await page.evaluate(() => document.activeElement?.classList.contains('sheet-input-sans') ?? false);
+    assert(!wishAutoFocused, 'wish input should not auto-focus on modal open');
+    await page.fill('.sheet-input-sans', '一起去拍拍立得');
+    await page.click('.sheet-actions .btn-primary');
+    await page.waitForTimeout(260);
+    const wishesAfterAdd = await page.locator('.wish-card').count();
+    assert(wishesAfterAdd === 3, `expected 3 open wishes after add, got ${wishesAfterAdd}`);
+
     // 3. Default first-run Setup view
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
     assert(await page.isVisible('.setup-card'), 'setup card not visible on fresh launch');

@@ -1,7 +1,10 @@
 export type CardSection = 'required' | 'optional' | 'expired';
 export type CardTab = 'required' | 'optional' | 'done';
-export type AppSpace = 'briefing' | 'notes';
+export type AppSpace = 'briefing' | 'today' | 'notes' | 'wishes';
 export type NotesTab = 'open' | 'done';
+export type WishTab = 'open' | 'done';
+export type WishCategory = 'go' | 'eat' | 'watch' | 'do';
+export type WishCategoryFilter = 'all' | WishCategory;
 export type PersonRole = 'me' | 'partner';
 export type RemindTarget = 'me' | 'partner' | 'both';
 export type NotesOwnerFilter = 'all' | 'self' | 'other';
@@ -95,4 +98,35 @@ export interface PushWorkerConfig {
   schema_version?: number;
   worker_url: string;
   push_token: string;
+}
+
+export interface MoodStatus {
+  code: string;
+  label: string;
+  note: string;
+  updated_at: string;
+}
+
+export interface WishItem {
+  id: string;
+  title: string;
+  category: WishCategory;
+  note: string;
+  done: boolean;
+  done_at: string | null;
+  deleted: boolean;
+  created_by: PersonRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MergedWish extends WishItem {
+  pending_sync: boolean;
+}
+
+export interface CoupleDocument {
+  schema_version: number;
+  updated_at: string;
+  statuses: Partial<Record<PersonRole, MoodStatus>>;
+  wishes: WishItem[];
 }
