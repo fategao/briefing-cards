@@ -130,9 +130,16 @@ public class BriefingAlarmPlugin extends Plugin {
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(15_000);
                 conn.setReadTimeout(60_000);
+                String uaVersion = "1.9";
+                try {
+                    PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+                    if (pi.versionName != null && !pi.versionName.isEmpty()) {
+                        uaVersion = pi.versionName;
+                    }
+                } catch (Exception ignored) {}
                 conn.setRequestProperty("Cache-Control", "no-cache");
                 conn.setRequestProperty("Pragma", "no-cache");
-                conn.setRequestProperty("User-Agent", "briefing-cards-app/1.7");
+                conn.setRequestProperty("User-Agent", "briefing-cards-app/" + uaVersion);
                 int code = conn.getResponseCode();
                 if (code < 200 || code >= 300) {
                     JSObject ret = new JSObject();
@@ -298,6 +305,7 @@ public class BriefingAlarmPlugin extends Plugin {
         }
         String role = call.getString("role", "me");
         boolean usePartner = "partner".equals(role);
+        BriefingAlarmStore.setAppRole(ctx, usePartner ? "partner" : "me");
         PackageManager pm = ctx.getPackageManager();
         ComponentName meAlias = new ComponentName(ctx, "tech.topicatlas.briefingcards.LauncherMe");
         ComponentName partnerAlias = new ComponentName(ctx, "tech.topicatlas.briefingcards.LauncherPartner");

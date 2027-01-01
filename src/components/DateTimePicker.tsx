@@ -76,6 +76,7 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickCenterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isProgrammaticRef = useRef(false);
   const isUserScrollingRef = useRef(false);
   const lastReportedRef = useRef<number>(selected);
@@ -150,12 +151,17 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
       el.removeEventListener('scrollend', onScrollEnd);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (progTimerRef.current) clearTimeout(progTimerRef.current);
+      if (clickCenterTimerRef.current) clearTimeout(clickCenterTimerRef.current);
     };
   });
 
   const handleScroll = () => {
     if (isProgrammaticRef.current) return;
     isUserScrollingRef.current = true;
+    if (clickCenterTimerRef.current) {
+      clearTimeout(clickCenterTimerRef.current);
+      clickCenterTimerRef.current = null;
+    }
     if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = setTimeout(settleScroll, 140);
   };
@@ -190,10 +196,15 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
               onSelect(entry.value);
               const el = listRef.current;
               if (!el) return;
+              if (clickCenterTimerRef.current) {
+                clearTimeout(clickCenterTimerRef.current);
+                clickCenterTimerRef.current = null;
+              }
               if (dist > 0) {
                 el.scrollTo({ top: virtualIdx * WHEEL_ITEM_H, behavior: 'smooth' });
-                setTimeout(() => {
-                  if (listRef.current) {
+                clickCenterTimerRef.current = setTimeout(() => {
+                  clickCenterTimerRef.current = null;
+                  if (listRef.current && !isUserScrollingRef.current) {
                     lockProgrammatic(120);
                     listRef.current.scrollTop = targetIdx * WHEEL_ITEM_H;
                   }

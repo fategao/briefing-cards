@@ -5,9 +5,11 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -24,6 +26,7 @@ public final class BriefingAlarmStore {
 
     private static final String PREFS_NAME = "briefing_alarms_v2";
     private static final String KEY_ALARMS = "alarms_json";
+    private static final String KEY_APP_ROLE = "app_role";
 
     public static final class AlarmItem {
         public final int id;
@@ -50,6 +53,35 @@ public final class BriefingAlarmStore {
     }
 
     private BriefingAlarmStore() {}
+
+    public static void setAppRole(Context context, String role) {
+        String normalized = "partner".equals(role) ? "partner" : "me";
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_APP_ROLE, normalized).apply();
+    }
+
+    public static String getAppRole(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String saved = prefs.getString(KEY_APP_ROLE, null);
+        if ("partner".equals(saved) || "me".equals(saved)) {
+            return saved;
+        }
+        try {
+            ComponentName partnerAlias = new ComponentName(context, "tech.topicatlas.briefingcards.LauncherPartner");
+            int state = context.getPackageManager().getComponentEnabledSetting(partnerAlias);
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                return "partner";
+            }
+        } catch (Exception ignored) {}
+        return "me";
+    }
+
+    public static int resolveNotificationIconRes(Context context) {
+        if ("partner".equals(getAppRole(context))) {
+            return R.mipmap.ic_launcher_partner;
+        }
+        return R.mipmap.ic_launcher_me;
+    }
 
     public static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;

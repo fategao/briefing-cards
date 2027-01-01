@@ -231,19 +231,19 @@ export function App() {
 
   const nativeApp = useMemo(() => isNativeApp(), []);
 
-  useEffect(() => {
+  const refreshNativeStatus = useCallback(() => {
     if (demo || !nativeApp) return;
     void getNativeAlarmPermissionGranted().then((ok) => {
       setPushSubscribed(ok);
     });
-  }, [demo, nativeApp]);
-
-  useEffect(() => {
-    if (demo || !nativeApp) return;
     void checkNativeApkUpdate().then((info) => {
       if (info) setApkUpdate(info);
     });
   }, [demo, nativeApp]);
+
+  useEffect(() => {
+    refreshNativeStatus();
+  }, [refreshNativeStatus]);
 
   useEffect(() => {
     if (demo || !nativeApp || !config) return;
@@ -256,17 +256,6 @@ export function App() {
       .then((count) => setNativeAlarmCount(count))
       .catch(() => undefined);
   }, [demo, nativeApp, openNotes, viewerRole, pushSubscribed]);
-
-  useEffect(() => {
-    if (demo || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    const onSwMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'BRIEFING_OPEN_NOTE') {
-        setSpace('notes');
-      }
-    };
-    navigator.serviceWorker.addEventListener('message', onSwMessage);
-    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
-  }, [demo]);
 
   const showSetup = !demo && (!config || showSettings);
   const activeSubTabKey = space === 'briefing' ? `b:${tab}` : `n:${notesTab}`;
@@ -391,8 +380,11 @@ export function App() {
   useEffect(() => {
     if (demo || !config) return;
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastRefreshRef.current > 60_000) {
-        void refreshFromRemote();
+      if (document.visibilityState === 'visible') {
+        refreshNativeStatus();
+        if (Date.now() - lastRefreshRef.current > 60_000) {
+          void refreshFromRemote();
+        }
       }
     };
     const onOnline = () => {
@@ -404,7 +396,7 @@ export function App() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
     };
-  }, [config, demo, refreshFromRemote]);
+  }, [config, demo, refreshFromRemote, refreshNativeStatus]);
 
   const showToast = useCallback((next: ToastInput) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

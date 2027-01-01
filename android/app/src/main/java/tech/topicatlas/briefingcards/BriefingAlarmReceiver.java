@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
@@ -76,18 +78,26 @@ public class BriefingAlarmReceiver extends BroadcastReceiver {
 
         PendingIntent contentPi = BriefingAlarmStore.buildShowPendingIntent(context, id);
         Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        int iconRes = BriefingAlarmStore.resolveNotificationIconRes(context);
+        Bitmap largeIcon = null;
+        try {
+            largeIcon = BitmapFactory.decodeResource(context.getResources(), iconRes);
+        } catch (Exception ignored) {}
 
         NotificationCompat.Builder publicBuilder = new NotificationCompat.Builder(context, BriefingAlarmStore.CHANNEL_ID)
-            .setSmallIcon(context.getApplicationInfo().icon)
+            .setSmallIcon(iconRes)
             .setContentTitle(title)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        if (largeIcon != null) {
+            publicBuilder.setLargeIcon(largeIcon);
+        }
         if (!cleanBody.isEmpty()) {
             publicBuilder.setContentText(cleanBody);
         }
         Notification publicVersion = publicBuilder.build();
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, BriefingAlarmStore.CHANNEL_ID)
-            .setSmallIcon(context.getApplicationInfo().icon)
+            .setSmallIcon(iconRes)
             .setContentTitle(title)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPublicVersion(publicVersion)
@@ -98,6 +108,9 @@ public class BriefingAlarmReceiver extends BroadcastReceiver {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(contentPi);
+        if (largeIcon != null) {
+            builder.setLargeIcon(largeIcon);
+        }
 
         if (!cleanBody.isEmpty()) {
             builder.setContentText(cleanBody)
