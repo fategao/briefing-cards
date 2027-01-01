@@ -86,6 +86,47 @@ describe('mergeNotes & sortQuickNotes', () => {
     expect(Object.keys(queue.getPending())).toHaveLength(0);
     expect(remoteDoc.notes.map((n) => n.id).sort()).toEqual(['a1b2c3d4', 'beef1234']);
   });
+
+  it('NoteSyncQueue skips extra GET when cached snapshot SHA is fresh and falls back on 409', async () => {
+    const initialDoc: NotesDocument = {
+      schema_version: 1,
+      updated_at: '2026-12-30T10:00:00Z',
+      notes: [BASE_NOTE],
+    };
+    let latestDoc: NotesDocument = {
+      schema_version: 1,
+      updated_at: '2026-12-30T10:05:00Z',
+      notes: [BASE_NOTE, { ...BASE_NOTE, id: 'remote99', title: '对方新增' }],
+    };
+    let putCount = 0;
+    const readRemote = vi.fn(async () => ({ data: latestDoc, sha: 'sha-fresh-2' }));
+    const writeRemote = vi.fn(async (doc: NotesDocument, sha: string | null) => {
+      putCount += 1;
+      if (putCount === 2) {
+        const err = new Error('conflict') as Error & { status?: number };
+        err.status = 409;
+        throw err;
+      }
+      latestDoc = doc;
+      return `sha-after-${putCount}-${sha ?? 'none'}`;
+    });
+
+    const queue = new NoteSyncQueue({ debounceMs: 5, readRemote, writeRemote });
+    queue.setRemoteSnapshot(initialDoc, 'sha-cached-1');
+
+    // First write uses cached SHA with zero GET requests
+    queue.upsert({ ...BASE_NOTE, id: 'fast0001', title: '秒传随记', remind_at: null, updated_at: '2026-12-30T11:00:00Z' });
+    await queue.flushNow();
+    expect(readRemote).toHaveBeenCalledTimes(0);
+    expect(writeRemote).toHaveBeenCalledTimes(1);
+
+    // Second write hits 409 and falls back to GET -> merge -> PUT
+    queue.upsert({ ...BASE_NOTE, id: 'fast0002', title: '冲突重试', remind_at: null, updated_at: '2026-12-30T11:01:00Z' });
+    await queue.flushNow();
+    expect(readRemote).toHaveBeenCalledTimes(1);
+    expect(writeRemote).toHaveBeenCalledTimes(3);
+    expect(latestDoc.notes.map((n) => n.id)).toContain('fast0002');
+  });
 });
 
 describe('reminders formatting', () => {

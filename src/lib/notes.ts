@@ -120,9 +120,10 @@ export class NoteSyncQueue {
   private readonly onSyncError?: NoteSyncQueueOptions['onSyncError'];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inflight: Promise<void> | null = null;
+  private cachedRemote: { data: NotesDocument | null; sha: string | null } | null = null;
 
   constructor(options: NoteSyncQueueOptions) {
-    this.debounceMs = options.debounceMs ?? 300;
+    this.debounceMs = options.debounceMs ?? 120;
     this.maxRetries = options.maxRetries ?? 3;
     this.pending = { ...(options.initialPending ?? {}) };
     this.readRemote = options.readRemote;
@@ -134,6 +135,10 @@ export class NoteSyncQueue {
 
   getPending(): Record<string, QuickNote> {
     return { ...this.pending };
+  }
+
+  setRemoteSnapshot(data: NotesDocument | null, sha: string | null): void {
+    this.cachedRemote = { data, sha };
   }
 
   upsert(note: QuickNote): void {
@@ -192,7 +197,10 @@ export class NoteSyncQueue {
     let lastErr: unknown;
     for (let attempt = 1; attempt <= this.maxRetries; attempt += 1) {
       try {
-        const { data: remote, sha } = await this.readRemote();
+        const useCache = attempt === 1 && this.cachedRemote !== null;
+        const { data: remote, sha } = useCache
+          ? this.cachedRemote!
+          : await this.readRemote();
         const combined = new Map<string, QuickNote>();
         for (const n of remote?.notes ?? []) {
           if (n && n.id) combined.set(n.id, n);
@@ -208,10 +216,12 @@ export class NoteSyncQueue {
           updated_at: new Date().toISOString(),
           notes: pruneNoteTombstones(Array.from(combined.values())),
         };
-        await this.writeRemote(nextDoc, sha);
+        const nextSha = await this.writeRemote(nextDoc, sha);
+        this.cachedRemote = { data: nextDoc, sha: nextSha || null };
         return nextDoc;
       } catch (err) {
         lastErr = err;
+        this.cachedRemote = null;
         const status = (err as { status?: number })?.status;
         if (!isRetryableStatus(status) || attempt >= this.maxRetries) {
           throw err;

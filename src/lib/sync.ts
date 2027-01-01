@@ -199,9 +199,10 @@ export class CheckSyncQueue {
   private readonly onSyncError?: CheckSyncQueueOptions['onSyncError'];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inflight: Promise<void> | null = null;
+  private cachedRemote: { data: PhoneChecksDocument | null; sha: string | null } | null = null;
 
   constructor(options: CheckSyncQueueOptions) {
-    this.debounceMs = options.debounceMs ?? 300;
+    this.debounceMs = options.debounceMs ?? 120;
     this.maxRetries = options.maxRetries ?? 3;
     this.pending = { ...(options.initialPending ?? {}) };
     this.readRemote = options.readRemote;
@@ -214,6 +215,10 @@ export class CheckSyncQueue {
 
   getPending(): Record<string, PhoneCheckEntry> {
     return { ...this.pending };
+  }
+
+  setRemoteSnapshot(data: PhoneChecksDocument | null, sha: string | null): void {
+    this.cachedRemote = { data, sha };
   }
 
   enqueue(cardId: string, done: boolean, updatedAt: string = new Date().toISOString()): void {
@@ -273,7 +278,10 @@ export class CheckSyncQueue {
     let lastErr: unknown;
     for (let attempt = 1; attempt <= this.maxRetries; attempt += 1) {
       try {
-        const { data: remote, sha } = await this.readRemote();
+        const useCache = attempt === 1 && this.cachedRemote !== null;
+        const { data: remote, sha } = useCache
+          ? this.cachedRemote!
+          : await this.readRemote();
         const combined: Record<string, PhoneCheckEntry> = { ...(remote?.checks ?? {}) };
 
         for (const [id, entry] of Object.entries(batch)) {
@@ -289,10 +297,12 @@ export class CheckSyncQueue {
           updated_at: new Date().toISOString(),
           checks: pruned,
         };
-        await this.writeRemote(nextDoc, sha);
+        const nextSha = await this.writeRemote(nextDoc, sha);
+        this.cachedRemote = { data: nextDoc, sha: nextSha || null };
         return nextDoc;
       } catch (err) {
         lastErr = err;
+        this.cachedRemote = null;
         const status = (err as { status?: number })?.status;
         const isRetryable =
           status === 409 ||

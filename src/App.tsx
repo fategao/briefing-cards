@@ -197,7 +197,13 @@ export function App() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastSeqRef = useRef<number>(0);
   const lastRefreshRef = useRef<number>(0);
+  const refreshInflightRef = useRef<boolean>(false);
+  const spaceRef = useRef<AppSpace>(space);
   const activeIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    spaceRef.current = space;
+  }, [space]);
   const tabGroupRef = useRef<HTMLDivElement | null>(null);
   const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -289,7 +295,7 @@ export function App() {
   const checkQueue = useMemo(() => {
     if (demo || !config) return null;
     return new CheckSyncQueue({
-      debounceMs: 300,
+      debounceMs: 120,
       maxRetries: 3,
       initialPending: readStorage<Record<string, PhoneCheckEntry>>(STORAGE_KEYS.pending, {}),
       readRemote: () => fetchGiteeJson<PhoneChecksDocument>(config, 'phone-checks.json'),
@@ -314,7 +320,7 @@ export function App() {
   const noteQueue = useMemo(() => {
     if (demo || !config) return null;
     return new NoteSyncQueue({
-      debounceMs: 300,
+      debounceMs: 120,
       maxRetries: 3,
       initialPending: readStorage<Record<string, QuickNote>>(STORAGE_KEYS.pendingNotes, {}),
       readRemote: () => fetchGiteeJson<NotesDocument>(config, 'notes.json'),
@@ -335,38 +341,74 @@ export function App() {
     });
   }, [config, demo]);
 
-  const refreshFromRemote = useCallback(async () => {
-    if (demo || !config) return;
+  const refreshFromRemote = useCallback(async (opts?: { activeOnly?: boolean }) => {
+    if (demo || !config || refreshInflightRef.current) return;
+    refreshInflightRef.current = true;
     setLoading(true);
     setSyncError('');
     try {
+      const flushTasks: Promise<unknown>[] = [];
       if (checkQueue && Object.keys(checkQueue.getPending()).length > 0) {
-        await checkQueue.flushNow().catch(() => undefined);
+        flushTasks.push(checkQueue.flushNow().catch(() => undefined));
       }
       if (noteQueue && Object.keys(noteQueue.getPending()).length > 0) {
-        await noteQueue.flushNow().catch(() => undefined);
+        flushTasks.push(noteQueue.flushNow().catch(() => undefined));
       }
-      const [feedRes, checksRes, notesRes] = await Promise.all([
-        fetchGiteeJson<FeedDocument>(config, 'feed.json'),
-        fetchGiteeJson<PhoneChecksDocument>(config, 'phone-checks.json'),
-        fetchGiteeJson<NotesDocument>(config, 'notes.json'),
-      ]);
-      if (feedRes.data) {
-        setFeed(feedRes.data);
-        writeStorage(STORAGE_KEYS.feed, feedRes.data);
+      if (flushTasks.length > 0) {
+        await Promise.all(flushTasks);
       }
-      if (checksRes.data) {
-        setPhoneChecks(checksRes.data);
-        writeStorage(STORAGE_KEYS.checks, checksRes.data);
+
+      const activeOnly = Boolean(opts?.activeOnly);
+      const tasks: Promise<void>[] = [];
+
+      const loadNotes = () =>
+        fetchGiteeJson<NotesDocument>(config, 'notes.json').then((notesRes) => {
+          noteQueue?.setRemoteSnapshot(notesRes.data, notesRes.sha);
+          if (notesRes.data) {
+            setNotesDoc(notesRes.data);
+            writeStorage(STORAGE_KEYS.notesDoc, notesRes.data);
+          }
+        });
+
+      const loadFeed = () =>
+        fetchGiteeJson<FeedDocument>(config, 'feed.json').then((feedRes) => {
+          if (feedRes.data) {
+            setFeed(feedRes.data);
+            writeStorage(STORAGE_KEYS.feed, feedRes.data);
+          }
+        });
+
+      const loadChecks = () =>
+        fetchGiteeJson<PhoneChecksDocument>(config, 'phone-checks.json').then((checksRes) => {
+          checkQueue?.setRemoteSnapshot(checksRes.data, checksRes.sha);
+          if (checksRes.data) {
+            setPhoneChecks(checksRes.data);
+            writeStorage(STORAGE_KEYS.checks, checksRes.data);
+          }
+        });
+
+      if (spaceRef.current === 'notes') {
+        tasks.push(loadNotes());
+        if (!activeOnly) {
+          tasks.push(loadFeed(), loadChecks());
+        }
+      } else {
+        tasks.push(loadFeed(), loadChecks());
+        if (!activeOnly) {
+          tasks.push(loadNotes());
+        }
       }
-      if (notesRes.data) {
-        setNotesDoc(notesRes.data);
-        writeStorage(STORAGE_KEYS.notesDoc, notesRes.data);
+
+      const results = await Promise.allSettled(tasks);
+      const firstRejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (firstRejected) {
+        throw firstRejected.reason;
       }
       lastRefreshRef.current = Date.now();
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : '拉取远端数据失败，当前展示本地缓存');
     } finally {
+      refreshInflightRef.current = false;
       setLoading(false);
     }
   }, [checkQueue, config, demo, noteQueue]);
@@ -382,8 +424,8 @@ export function App() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         refreshNativeStatus();
-        if (Date.now() - lastRefreshRef.current > 60_000) {
-          void refreshFromRemote();
+        if (Date.now() - lastRefreshRef.current > 10_000) {
+          void refreshFromRemote({ activeOnly: true });
         }
       }
     };
