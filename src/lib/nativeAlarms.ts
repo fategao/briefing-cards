@@ -19,6 +19,7 @@ interface BriefingAlarmNativePlugin {
     alarms: Array<{ id: number; noteId: string; title: string; body: string; atMs: number }>;
   }): Promise<{ count: number }>;
   scheduleTest(): Promise<{ ok: boolean }>;
+  openNotificationSettings(): Promise<{ ok: boolean; error?: string }>;
 }
 
 export interface NativeApkUpdateInfo {
@@ -232,6 +233,17 @@ export async function downloadAndInstallNativeApk(
   }
   try {
     return await BriefingAlarm.downloadAndInstallApk({ url: downloadUrl });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function openNativeNotificationSettings(): Promise<{ ok: boolean; error?: string }> {
+  if (!hasCustomAlarmPlugin()) {
+    return { ok: false, error: '当前版本不支持直达通知设置' };
+  }
+  try {
+    return await BriefingAlarm.openNotificationSettings();
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

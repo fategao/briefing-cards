@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { testGiteeConnection } from '../lib/gitee';
+import { openNativeNotificationSettings } from '../lib/nativeAlarms';
 import { parseSetupHash } from '../lib/sync';
 import type { GiteeConfig, PersonRole } from '../types';
 import { SetupBrandMark } from './Icons';
@@ -208,6 +209,22 @@ export function SetupView({
                 <div className={pushFeedback.ok ? 'setup-push-ok' : 'push-bar-error'}>
                   {pushFeedback.text}
                 </div>
+              )}
+              {isNativeApp && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ width: '100%', marginTop: '8px' }}
+                  onClick={() => {
+                    void openNativeNotificationSettings().then((res) => {
+                      if (!res.ok && res.error) {
+                        setPushFeedback({ ok: false, text: res.error });
+                      }
+                    });
+                  }}
+                >
+                  打开通知设置（锁屏 / 铃声 / 震动）
+                </button>
               )}
             </div>
           )}

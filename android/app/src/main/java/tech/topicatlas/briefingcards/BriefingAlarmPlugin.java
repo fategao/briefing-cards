@@ -277,4 +277,46 @@ public class BriefingAlarmPlugin extends Plugin {
         ret.put("ok", true);
         call.resolve(ret);
     }
+
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Context unavailable");
+            return;
+        }
+        BriefingAlarmStore.ensureChannel(ctx);
+        try {
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                intent.putExtra(Settings.EXTRA_CHANNEL_ID, BriefingAlarmStore.CHANNEL_ID);
+            } else {
+                intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra("app_package", ctx.getPackageName());
+                intent.putExtra("app_uid", ctx.getApplicationInfo().uid);
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                fallback.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(fallback);
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                call.resolve(ret);
+            } catch (Exception e2) {
+                JSObject ret = new JSObject();
+                ret.put("ok", false);
+                ret.put("error", e2.getMessage());
+                call.resolve(ret);
+            }
+        }
+    }
 }
