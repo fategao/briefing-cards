@@ -41,13 +41,6 @@ import {
   type NativeApkUpdateInfo,
 } from './lib/nativeAlarms';
 import {
-  getExistingPushSubscription,
-  isWebPushSupported,
-  sendTestPush,
-  subscribeWebPush,
-  syncReminderToWorker,
-} from './lib/push';
-import {
   CheckSyncQueue,
   filterCardsByTab,
   mergeCardsWithChecks,
@@ -67,7 +60,6 @@ import type {
   PersonRole,
   PhoneCheckEntry,
   PhoneChecksDocument,
-  PushWorkerConfig,
   QuickNote,
   RemindTarget,
 } from './types';
@@ -80,7 +72,6 @@ const STORAGE_KEYS = {
   notesDoc: 'briefing_cards_notes_v1',
   pendingNotes: 'briefing_cards_pending_notes_v1',
   space: 'briefing_cards_space_v1',
-  pushConfig: 'briefing_cards_push_cfg_v1',
 } as const;
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -185,10 +176,7 @@ export function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<QuickNote | null>(null);
 
-  // Background push state
-  const [pushConfig, setPushConfig] = useState<PushWorkerConfig | null>(() =>
-    demo ? null : readStorage<PushWorkerConfig | null>(STORAGE_KEYS.pushConfig, null),
-  );
+  // Native alarm & in-app update state
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
@@ -244,24 +232,18 @@ export function App() {
   const nativeApp = useMemo(() => isNativeApp(), []);
 
   useEffect(() => {
-    if (demo) return;
-    if (nativeApp) {
-      void getNativeAlarmPermissionGranted().then((ok) => {
-        setPushSubscribed(ok);
-      });
-      return;
-    }
-    void getExistingPushSubscription().then((sub) => {
-      setPushSubscribed(Boolean(sub));
+    if (demo || !nativeApp) return;
+    void getNativeAlarmPermissionGranted().then((ok) => {
+      setPushSubscribed(ok);
     });
   }, [demo, nativeApp]);
 
   useEffect(() => {
     if (demo || !nativeApp) return;
-    void checkNativeApkUpdate(pushConfig?.worker_url).then((info) => {
+    void checkNativeApkUpdate().then((info) => {
       if (info) setApkUpdate(info);
     });
-  }, [demo, nativeApp, pushConfig?.worker_url]);
+  }, [demo, nativeApp]);
 
   useEffect(() => {
     if (demo || !nativeApp || !config) return;
@@ -375,11 +357,10 @@ export function App() {
       if (noteQueue && Object.keys(noteQueue.getPending()).length > 0) {
         await noteQueue.flushNow().catch(() => undefined);
       }
-      const [feedRes, checksRes, notesRes, pushCfgRes] = await Promise.all([
+      const [feedRes, checksRes, notesRes] = await Promise.all([
         fetchGiteeJson<FeedDocument>(config, 'feed.json'),
         fetchGiteeJson<PhoneChecksDocument>(config, 'phone-checks.json'),
         fetchGiteeJson<NotesDocument>(config, 'notes.json'),
-        fetchGiteeJson<PushWorkerConfig>(config, 'push-config.json').catch(() => ({ data: null, sha: null })),
       ]);
       if (feedRes.data) {
         setFeed(feedRes.data);
@@ -392,10 +373,6 @@ export function App() {
       if (notesRes.data) {
         setNotesDoc(notesRes.data);
         writeStorage(STORAGE_KEYS.notesDoc, notesRes.data);
-      }
-      if (pushCfgRes.data?.worker_url && pushCfgRes.data?.push_token) {
-        setPushConfig(pushCfgRes.data);
-        writeStorage(STORAGE_KEYS.pushConfig, pushCfgRes.data);
       }
       lastRefreshRef.current = Date.now();
     } catch (err) {
@@ -469,16 +446,11 @@ export function App() {
     (nextNote: QuickNote) => {
       if (demo) {
         setPendingNotes((prev) => ({ ...prev, [nextNote.id]: nextNote }));
-      } else {
-        if (noteQueue) {
-          noteQueue.upsert(nextNote);
-        }
-        if (pushConfig) {
-          void syncReminderToWorker(pushConfig, nextNote).catch(() => undefined);
-        }
+      } else if (noteQueue) {
+        noteQueue.upsert(nextNote);
       }
     },
-    [demo, noteQueue, pushConfig],
+    [demo, noteQueue],
   );
 
   const handleSaveNote = useCallback(
@@ -581,54 +553,26 @@ export function App() {
   }, [checkQueue, commitNoteMutation, demo, toast]);
 
   const handleEnableBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
-    if (pushBusy) return { ok: false, message: '' };
-    if (nativeApp) {
-      setPushBusy(true);
-      setPushError('');
-      try {
-        const granted = await requestNativeAlarmPermission();
-        if (!granted) {
-          const msg = '未授予通知权限，请在系统设置中开启「近期待办」的通知与声音';
-          setPushError(msg);
-          showToast({ kind: 'info', message: msg });
-          return { ok: false, message: msg };
-        }
-        setPushSubscribed(true);
-        const count = await syncNativeAlarms(openNotes, viewerRole);
-        setNativeAlarmCount(count);
-        const okMsg = `本地系统闹钟已开启（已挂起 ${count} 个提醒）`;
-        showToast({ kind: 'info', message: okMsg });
-        return { ok: true, message: okMsg };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '开启本地闹钟失败';
-        setPushError(msg);
-        return { ok: false, message: msg };
-      } finally {
-        setPushBusy(false);
-      }
-    }
-    if (!pushConfig) return { ok: false, message: '' };
+    if (!nativeApp || pushBusy) return { ok: false, message: '' };
     setPushBusy(true);
     setPushError('');
     try {
-      const res = await subscribeWebPush(pushConfig, viewerRole);
-      if (!res.ok) {
-        const msg = res.error || '后台推送开启失败';
+      const granted = await requestNativeAlarmPermission();
+      if (!granted) {
+        const msg = '未授予通知权限，请在系统设置中开启「近期待办」的通知与声音';
         setPushError(msg);
         showToast({ kind: 'info', message: msg });
         return { ok: false, message: msg };
       }
       setPushSubscribed(true);
-      setPushError('');
-      const scheduled = openNotes.filter((n) => Boolean(n.remind_at) && !n.done && !n.deleted);
-      await Promise.all(scheduled.map((n) => syncReminderToWorker(pushConfig, n).catch(() => undefined)));
-      const okMsg = '后台推送已开启，退出 Edge 也会到点提醒';
+      const count = await syncNativeAlarms(openNotes, viewerRole);
+      setNativeAlarmCount(count);
+      const okMsg = `本地系统闹钟已开启（已挂起 ${count} 个提醒）`;
       showToast({ kind: 'info', message: okMsg });
       return { ok: true, message: okMsg };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '后台推送开启失败';
+      const msg = err instanceof Error ? err.message : '开启本地闹钟失败';
       setPushError(msg);
-      showToast({ kind: 'info', message: msg });
       return { ok: false, message: msg };
     } finally {
       setPushBusy(false);
@@ -636,42 +580,21 @@ export function App() {
   };
 
   const handleTestBackgroundPush = async (): Promise<{ ok: boolean; message: string }> => {
-    if (pushBusy) return { ok: false, message: '' };
-    if (nativeApp) {
-      setPushBusy(true);
-      try {
-        const res = await sendTestNativeAlarm();
-        let count = nativeAlarmCount;
-        if (res.ok) {
-          setPushSubscribed(true);
-          count = await syncNativeAlarms(openNotes, viewerRole).catch(() => 0);
-          setNativeAlarmCount(count);
-        }
-        const msg = res.ok
-          ? `3 秒后触发测试闹钟（已挂起 ${count} 个待办闹钟）`
-          : res.error || '测试闹钟失败';
-        showToast({ kind: 'info', message: msg });
-        return { ok: res.ok, message: msg };
-      } finally {
-        setPushBusy(false);
-      }
-    }
-    if (!pushConfig) return { ok: false, message: '' };
+    if (!nativeApp || pushBusy) return { ok: false, message: '' };
     setPushBusy(true);
     try {
-      const res = await sendTestPush(pushConfig, viewerRole);
+      const res = await sendTestNativeAlarm();
+      let count = nativeAlarmCount;
       if (res.ok) {
-        const msg = '测试通知已发送，请查看手机通知栏';
-        showToast({ kind: 'info', message: msg });
-        return { ok: true, message: msg };
+        setPushSubscribed(true);
+        count = await syncNativeAlarms(openNotes, viewerRole).catch(() => 0);
+        setNativeAlarmCount(count);
       }
-      const msg = res.error ? `发送失败（${res.error}）` : '暂无已订阅设备，请先开启后台推送';
+      const msg = res.ok
+        ? `3 秒后触发测试闹钟（已挂起 ${count} 个待办闹钟）`
+        : res.error || '测试闹钟失败';
       showToast({ kind: 'info', message: msg });
-      return { ok: false, message: msg };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '发送测试通知失败';
-      showToast({ kind: 'info', message: msg });
-      return { ok: false, message: msg };
+      return { ok: res.ok, message: msg };
     } finally {
       setPushBusy(false);
     }
@@ -686,7 +609,7 @@ export function App() {
     return (
       <SetupView
         initialConfig={config}
-        pushAvailable={nativeApp || Boolean(pushConfig && isWebPushSupported())}
+        pushAvailable={nativeApp}
         isNativeApp={nativeApp}
         nativeAlarmCount={nativeAlarmCount}
         pushSubscribed={pushSubscribed}
@@ -694,18 +617,9 @@ export function App() {
         onEnablePush={handleEnableBackgroundPush}
         onTestPush={handleTestBackgroundPush}
         onSave={(cfg) => {
-          const prevRole = config?.role ?? 'me';
-          const nextRole = cfg.role ?? 'me';
           writeStorage(STORAGE_KEYS.config, cfg);
           setConfig(cfg);
           setShowSettings(false);
-          if (pushConfig && pushSubscribed && prevRole !== nextRole) {
-            void subscribeWebPush(pushConfig, nextRole).then((res) => {
-              if (res.ok) {
-                showToast({ kind: 'info', message: `已切换推送身份为${nextRole === 'partner' ? '小姜' : '小高'}` });
-              }
-            }).catch(() => undefined);
-          }
         }}
         onCancel={config ? () => setShowSettings(false) : undefined}
       />
@@ -830,14 +744,12 @@ export function App() {
 
       {space === 'briefing' && <WarningBanner warnings={feed?.warnings ?? []} />}
 
-      {space === 'notes' && !demo && (nativeApp || (pushConfig && isWebPushSupported())) && !pushSubscribed && (
+      {space === 'notes' && !demo && nativeApp && !pushSubscribed && (
         <div className="push-bar-wrap">
           <div className="push-bar">
             <div className="push-bar-info">
               <span className="push-dot" aria-hidden="true" />
-              <span className="push-bar-text">
-                {nativeApp ? '开启系统闹钟权限，关掉 App 也会准点响铃' : '开启后台推送，退出 Edge 也能到点提醒'}
-              </span>
+              <span className="push-bar-text">开启系统闹钟权限，关掉 App 也会准点响铃</span>
             </div>
             <button
               type="button"
