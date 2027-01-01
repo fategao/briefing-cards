@@ -38,77 +38,76 @@ public class BriefingAlarmReceiver extends BroadcastReceiver {
     @SuppressWarnings("deprecation")
     private void handleFireAlarm(Context context, Intent intent) {
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        PowerManager.WakeLock wakeLock = null;
         if (pm != null) {
             try {
-                wakeLock = pm.newWakeLock(
+                PowerManager.WakeLock wakeLock = pm.newWakeLock(
                     PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
                     "briefingcards:AlarmScreenWakeLock"
                 );
+                // Let the timed wakelock auto-release after 5s so the lock screen actually lights up.
                 wakeLock.acquire(5_000L);
             } catch (Exception ignored) {
                 try {
-                    wakeLock = pm.newWakeLock(
+                    PowerManager.WakeLock partial = pm.newWakeLock(
                         PowerManager.PARTIAL_WAKE_LOCK,
                         "briefingcards:AlarmWakeLock"
                     );
-                    wakeLock.acquire(8_000L);
+                    partial.acquire(5_000L);
                 } catch (Exception ignored2) {}
             }
         }
 
-        try {
-            int id = intent.getIntExtra("id", (int) (System.currentTimeMillis() & 0x7fffffff));
-            String title = intent.getStringExtra("title");
-            String body = intent.getStringExtra("body");
-            if (title == null || title.isEmpty()) title = "随记提醒";
-            if (body == null || body.isEmpty()) body = "你有一条到点提醒，点此查看。";
+        int id = intent.getIntExtra("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        String title = intent.getStringExtra("title");
+        String body = intent.getStringExtra("body");
+        if (title == null || title.trim().isEmpty()) title = "随记提醒";
+        else title = title.trim();
+        String cleanBody = body == null ? "" : body.trim();
 
-            BriefingAlarmStore.ensureChannel(context);
+        BriefingAlarmStore.ensureChannel(context);
 
-            if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED
-            ) {
-                return;
-            }
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+        ) {
+            return;
+        }
 
-            PendingIntent contentPi = BriefingAlarmStore.buildShowPendingIntent(context, id);
-            Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        PendingIntent contentPi = BriefingAlarmStore.buildShowPendingIntent(context, id);
+        Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
-            Notification notification = new NotificationCompat.Builder(context, BriefingAlarmStore.CHANNEL_ID)
-                .setSmallIcon(context.getApplicationInfo().icon)
-                .setSubText("随记提醒")
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(
-                    new NotificationCompat.BigTextStyle()
-                        .bigText(body)
-                        .setBigContentTitle(title)
-                        .setSummaryText("近期待办")
-                )
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setSound(soundUri)
-                .setVibrate(new long[] { 0, 260, 120, 260 })
-                .setShowWhen(true)
-                .setAutoCancel(true)
-                .setContentIntent(contentPi)
-                .build();
+        NotificationCompat.Builder publicBuilder = new NotificationCompat.Builder(context, BriefingAlarmStore.CHANNEL_ID)
+            .setSmallIcon(context.getApplicationInfo().icon)
+            .setContentTitle(title)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        if (!cleanBody.isEmpty()) {
+            publicBuilder.setContentText(cleanBody);
+        }
+        Notification publicVersion = publicBuilder.build();
 
-            NotificationManagerCompat.from(context).notify(id, notification);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, BriefingAlarmStore.CHANNEL_ID)
+            .setSmallIcon(context.getApplicationInfo().icon)
+            .setContentTitle(title)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPublicVersion(publicVersion)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setSound(soundUri)
+            .setVibrate(new long[] { 0, 260, 120, 260 })
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setContentIntent(contentPi);
 
-            if (id != BriefingAlarmStore.TEST_ALARM_ID) {
-                BriefingAlarmStore.removeById(context, id);
-            }
-        } finally {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                try {
-                    wakeLock.release();
-                } catch (Exception ignored) {}
-            }
+        if (!cleanBody.isEmpty()) {
+            builder.setContentText(cleanBody)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(cleanBody).setBigContentTitle(title));
+        }
+
+        NotificationManagerCompat.from(context).notify(id, builder.build());
+
+        if (id != BriefingAlarmStore.TEST_ALARM_ID) {
+            BriefingAlarmStore.removeById(context, id);
         }
     }
 

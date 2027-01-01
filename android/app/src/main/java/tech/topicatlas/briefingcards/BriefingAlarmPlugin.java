@@ -268,8 +268,8 @@ public class BriefingAlarmPlugin extends Plugin {
         BriefingAlarmStore.AlarmItem testItem = new BriefingAlarmStore.AlarmItem(
             BriefingAlarmStore.TEST_ALARM_ID,
             "test",
-            "近期待办 · 提醒测试",
-            "准点触发 + 清脆提示音 + 息屏亮屏 + 锁屏完整详情正常！",
+            "测试提醒",
+            "",
             System.currentTimeMillis() + 3_000L
         );
         BriefingAlarmStore.scheduleAlarmClock(ctx, testItem);

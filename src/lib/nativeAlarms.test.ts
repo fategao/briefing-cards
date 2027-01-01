@@ -44,10 +44,9 @@ describe('nativeAlarms helpers', () => {
 
     const meAlarms = selectAlarmsForRole(notes, 'me', nowMs);
     expect(meAlarms.map((x) => x.noteId)).toEqual(['me-future', 'both-future']);
-    expect(meAlarms[0].title).toBe('【我】买蛋糕');
-    expect(meAlarms[0].body).toContain('提醒时间：17:00 · 归属：我');
-    expect(meAlarms[0].body).toContain('备注：记得要生日牌');
-    expect(meAlarms[1].title).toBe('【共同】买蛋糕');
+    expect(meAlarms[0].title).toBe('买蛋糕');
+    expect(meAlarms[0].body).toBe('记得要生日牌');
+    expect(meAlarms[1].title).toBe('买蛋糕');
     expect(selectAlarmsForRole(notes, 'partner', nowMs).map((x) => x.noteId)).toEqual([
       'both-future',
       'partner-future',

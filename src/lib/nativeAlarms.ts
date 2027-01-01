@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { MergedNote, PersonRole } from '../types';
-import { getOtherRoleLabel, resolveNoteBadgeRole } from './notes';
+import { resolveNoteBadgeRole } from './notes';
 
 export const ALARM_CHANNEL_ID = 'briefing-alarms-v1';
 const TEST_ALARM_ID = 2_147_483_001;
@@ -107,21 +107,12 @@ export async function requestNativeAlarmPermission(): Promise<boolean> {
   }
 }
 
-function formatReminderTimeLabel(remindAt: string): string {
-  const m = remindAt.match(/T(\d{2}:\d{2})/);
-  if (m) return m[1];
-  const d = new Date(remindAt);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
 export function selectAlarmsForRole(
   notes: MergedNote[],
   viewerRole: PersonRole,
   nowMs: number = Date.now(),
 ): Array<{ id: number; noteId: string; title: string; body: string; atMs: number }> {
   const result: Array<{ id: number; noteId: string; title: string; body: string; atMs: number }> = [];
-  const otherLabel = getOtherRoleLabel(viewerRole);
   for (const n of notes) {
     if (n.deleted || n.done || !n.remind_at) continue;
     const badgeRole = resolveNoteBadgeRole(n);
@@ -129,19 +120,11 @@ export function selectAlarmsForRole(
     const atMs = Date.parse(n.remind_at);
     if (Number.isNaN(atMs) || atMs <= nowMs + 1000) continue;
 
-    const ownerTag = badgeRole === 'both' ? '共同' : badgeRole === viewerRole ? '我' : otherLabel;
-    const timeLabel = formatReminderTimeLabel(n.remind_at);
-    const rawTitle = (n.title || '随记提醒').trim();
-    const richTitle = `【${ownerTag}】${rawTitle}`;
-    const metaLine = timeLabel ? `提醒时间：${timeLabel} · 归属：${ownerTag}` : `归属：${ownerTag}`;
-    const cleanBody = n.body?.trim();
-    const richBody = cleanBody ? `${metaLine}\n备注：${cleanBody}` : `${metaLine}\n点击打开「近期待办」查看或勾选完成`;
-
     result.push({
       id: noteIdToAlarmInt(n.id),
       noteId: n.id,
-      title: richTitle,
-      body: richBody,
+      title: (n.title || '随记提醒').trim(),
+      body: n.body?.trim() || '',
       atMs,
     });
   }
@@ -270,9 +253,8 @@ export async function sendTestNativeAlarm(): Promise<{ ok: boolean; error?: stri
       notifications: [
         {
           id: TEST_ALARM_ID,
-          title: '近期待办 · 提醒测试',
-          body: '准点触发 + 清脆提示音 + 锁屏完整详情正常！',
-          largeBody: '准点触发 + 清脆提示音 + 锁屏完整详情正常！',
+          title: '测试提醒',
+          body: '',
           channelId: ALARM_CHANNEL_ID,
           autoCancel: true,
           schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },

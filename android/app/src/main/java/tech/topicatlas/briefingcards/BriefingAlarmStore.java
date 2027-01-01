@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class BriefingAlarmStore {
-    public static final String CHANNEL_ID = "briefing-reminders-v2";
+    public static final String CHANNEL_ID = "briefing-reminders-v3";
     public static final String ACTION_FIRE_ALARM = "tech.topicatlas.briefingcards.ACTION_FIRE_ALARM";
     public static final int TEST_ALARM_ID = 2147483001;
 
@@ -36,7 +36,7 @@ public final class BriefingAlarmStore {
             this.id = id;
             this.noteId = noteId == null ? "" : noteId;
             this.title = (title == null || title.isEmpty()) ? "随记提醒" : title;
-            this.body = (body == null || body.isEmpty()) ? "你有一条到点提醒，点此查看。" : body;
+            this.body = body == null ? "" : body.trim();
             this.atMs = atMs;
         }
 
