@@ -35,17 +35,26 @@ public class BriefingAlarmReceiver extends BroadcastReceiver {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private void handleFireAlarm(Context context, Intent intent) {
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wakeLock = null;
         if (pm != null) {
             try {
                 wakeLock = pm.newWakeLock(
-                    PowerManager.PARTIAL_WAKE_LOCK,
-                    "briefingcards:AlarmWakeLock"
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "briefingcards:AlarmScreenWakeLock"
                 );
-                wakeLock.acquire(8_000L);
-            } catch (Exception ignored) {}
+                wakeLock.acquire(5_000L);
+            } catch (Exception ignored) {
+                try {
+                    wakeLock = pm.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "briefingcards:AlarmWakeLock"
+                    );
+                    wakeLock.acquire(8_000L);
+                } catch (Exception ignored2) {}
+            }
         }
 
         try {
@@ -70,14 +79,21 @@ public class BriefingAlarmReceiver extends BroadcastReceiver {
 
             Notification notification = new NotificationCompat.Builder(context, BriefingAlarmStore.CHANNEL_ID)
                 .setSmallIcon(context.getApplicationInfo().icon)
+                .setSubText("随记提醒")
                 .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+                .setStyle(
+                    new NotificationCompat.BigTextStyle()
+                        .bigText(body)
+                        .setBigContentTitle(title)
+                        .setSummaryText("近期待办")
+                )
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setSound(soundUri)
                 .setVibrate(new long[] { 0, 260, 120, 260 })
+                .setShowWhen(true)
                 .setAutoCancel(true)
                 .setContentIntent(contentPi)
                 .build();
