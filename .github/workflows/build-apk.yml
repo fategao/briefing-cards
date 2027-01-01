@@ -55,7 +55,18 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "Missing ANDROID_KEYSTORE_B64 secret!"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/briefing-cards.p12"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/briefing-cards.p12"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
