@@ -1,9 +1,11 @@
 package tech.topicatlas.briefingcards;
 
 import android.Manifest;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -284,6 +286,43 @@ public class BriefingAlarmPlugin extends Plugin {
         BriefingAlarmStore.scheduleAlarmClock(ctx, testItem);
         JSObject ret = new JSObject();
         ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setAppIcon(PluginCall call) {
+        Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Context unavailable");
+            return;
+        }
+        String role = call.getString("role", "me");
+        boolean usePartner = "partner".equals(role);
+        PackageManager pm = ctx.getPackageManager();
+        ComponentName meAlias = new ComponentName(ctx, "tech.topicatlas.briefingcards.LauncherMe");
+        ComponentName partnerAlias = new ComponentName(ctx, "tech.topicatlas.briefingcards.LauncherPartner");
+
+        int desiredMe = usePartner
+            ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        int desiredPartner = usePartner
+            ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+
+        boolean changed = false;
+        if (pm.getComponentEnabledSetting(meAlias) != desiredMe) {
+            pm.setComponentEnabledSetting(meAlias, desiredMe, PackageManager.DONT_KILL_APP);
+            changed = true;
+        }
+        if (pm.getComponentEnabledSetting(partnerAlias) != desiredPartner) {
+            pm.setComponentEnabledSetting(partnerAlias, desiredPartner, PackageManager.DONT_KILL_APP);
+            changed = true;
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("role", usePartner ? "partner" : "me");
+        ret.put("changed", changed);
         call.resolve(ret);
     }
 

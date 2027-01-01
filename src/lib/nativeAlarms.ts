@@ -20,6 +20,7 @@ interface BriefingAlarmNativePlugin {
   }): Promise<{ count: number }>;
   scheduleTest(): Promise<{ ok: boolean }>;
   openNotificationSettings(): Promise<{ ok: boolean; error?: string }>;
+  setAppIcon(options: { role: 'me' | 'partner' }): Promise<{ ok: boolean; role: string; changed: boolean }>;
 }
 
 export interface NativeApkUpdateInfo {
@@ -235,6 +236,15 @@ export async function downloadAndInstallNativeApk(
     return await BriefingAlarm.downloadAndInstallApk({ url: downloadUrl });
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function syncNativeAppIcon(role: PersonRole): Promise<void> {
+  if (!hasCustomAlarmPlugin()) return;
+  try {
+    await BriefingAlarm.setAppIcon({ role });
+  } catch {
+    // Ignore on older APKs that don't expose setAppIcon yet.
   }
 }
 

@@ -37,6 +37,7 @@ import {
   requestNativeAlarmPermission,
   sendTestNativeAlarm,
   syncNativeAlarms,
+  syncNativeAppIcon,
   type NativeApkUpdateInfo,
 } from './lib/nativeAlarms';
 import {
@@ -261,6 +262,11 @@ export function App() {
       if (info) setApkUpdate(info);
     });
   }, [demo, nativeApp, pushConfig?.worker_url]);
+
+  useEffect(() => {
+    if (demo || !nativeApp || !config) return;
+    void syncNativeAppIcon(viewerRole);
+  }, [demo, nativeApp, config, viewerRole]);
 
   useEffect(() => {
     if (demo || !nativeApp) return;
