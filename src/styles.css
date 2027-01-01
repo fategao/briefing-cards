@@ -2138,14 +2138,14 @@ input:focus-visible,
   font-weight: 600;
 }
 
-/* Smooth Scroll-Snap Time Wheel */
+/* Smooth Bidirectional Looping Time Wheel */
 .wheel-stage {
   position: relative;
-  height: 114px;
+  height: 170px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 14px;
   border-top: 1px solid rgba(30, 28, 23, 0.06);
   padding-top: 6px;
 }
@@ -2155,9 +2155,9 @@ input:focus-visible,
   left: 14%;
   right: 14%;
   top: calc(50% + 3px);
-  height: 38px;
+  height: 34px;
   transform: translateY(-50%);
-  border-radius: 11px;
+  border-radius: 10px;
   background: rgba(30, 70, 57, 0.08);
   pointer-events: none;
 }
@@ -2165,14 +2165,16 @@ input:focus-visible,
 .wheel-col {
   position: relative;
   z-index: 1;
-  width: 68px;
-  height: 114px;
+  width: 72px;
+  height: 170px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
   scroll-snap-type: y mandatory;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 72%, transparent 100%);
 }
 
 .wheel-col::-webkit-scrollbar {
@@ -2180,13 +2182,13 @@ input:focus-visible,
 }
 
 .wheel-spacer {
-  height: 38px;
+  height: 68px;
   flex-shrink: 0;
 }
 
 .wheel-item {
   width: 100%;
-  height: 38px;
+  height: 34px;
   border: none;
   background: transparent;
   scroll-snap-align: center;
@@ -2194,16 +2196,16 @@ input:focus-visible,
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 500;
   color: var(--ink-subtle);
   font-variant-numeric: tabular-nums;
-  transition: color 140ms ease, transform 140ms ease;
+  transition: color 120ms ease;
 }
 
 .wheel-item.is-active {
   color: var(--primary);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 700;
 }
 

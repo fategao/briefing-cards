@@ -10,7 +10,8 @@ interface DateTimePickerProps {
 const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const MINUTES = Array.from({ length: 60 }, (_, i) => i);
-const WHEEL_ITEM_H = 38;
+const WHEEL_ITEM_H = 34;
+const WHEEL_COPIES = 3;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -76,8 +77,21 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isProgrammaticRef = useRef(false);
+  const isUserScrollingRef = useRef(false);
+  const lastReportedRef = useRef<number>(selected);
+  const len = items.length;
 
-  const lockProgrammatic = (ms = 360) => {
+  const loopedItems = useMemo(() => {
+    const out: Array<{ value: number; copy: number; key: string }> = [];
+    for (let copy = 0; copy < WHEEL_COPIES; copy += 1) {
+      for (const value of items) {
+        out.push({ value, copy, key: `${copy}-${value}` });
+      }
+    }
+    return out;
+  }, [items]);
+
+  const lockProgrammatic = (ms = 240) => {
     isProgrammaticRef.current = true;
     if (progTimerRef.current) clearTimeout(progTimerRef.current);
     progTimerRef.current = setTimeout(() => {
@@ -85,56 +99,111 @@ function WheelColumn({ items, selected, label, onSelect }: WheelColumnProps) {
     }, ms);
   };
 
+  // Sync scroll position only on mount or external value changes (never during user fling).
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || len === 0) return;
+    if (isUserScrollingRef.current) return;
+    if (el.scrollTop === 0 || lastReportedRef.current !== selected) {
+      const idx = Math.max(0, items.indexOf(selected));
+      const targetTop = (len + idx) * WHEEL_ITEM_H;
+      if (Math.abs(el.scrollTop - targetTop) > 2) {
+        lockProgrammatic(160);
+        el.scrollTop = targetTop;
+      }
+      lastReportedRef.current = selected;
+    }
+  }, [items, len, selected]);
+
+  const settleScroll = () => {
+    const el = listRef.current;
+    if (!el || len === 0) return;
+    isUserScrollingRef.current = false;
+
+    const rawIdx = Math.max(0, Math.min(loopedItems.length - 1, Math.round(el.scrollTop / WHEEL_ITEM_H)));
+    const normalizedIdx = ((rawIdx % len) + len) % len;
+    const nextVal = items[normalizedIdx];
+
+    if (nextVal !== lastReportedRef.current) {
+      lastReportedRef.current = nextVal;
+      onSelect(nextVal);
+    }
+
+    // Silently re-center into the middle copy when drifted into top/bottom clones.
+    if (rawIdx < len || rawIdx >= len * 2) {
+      const centeredTop = (len + normalizedIdx) * WHEEL_ITEM_H;
+      lockProgrammatic(120);
+      el.scrollTop = centeredTop;
+    }
+  };
+
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const idx = Math.max(0, items.indexOf(selected));
-    const targetTop = idx * WHEEL_ITEM_H;
-    if (Math.abs(el.scrollTop - targetTop) > 2) {
-      lockProgrammatic(160);
-      el.scrollTo({ top: targetTop, behavior: 'auto' });
-    }
-  }, [items, selected]);
-
-  useEffect(() => {
+    const onScrollEnd = () => {
+      if (isProgrammaticRef.current) return;
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+      settleScroll();
+    };
+    el.addEventListener('scrollend', onScrollEnd);
     return () => {
+      el.removeEventListener('scrollend', onScrollEnd);
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
       if (progTimerRef.current) clearTimeout(progTimerRef.current);
     };
-  }, []);
+  });
 
   const handleScroll = () => {
     if (isProgrammaticRef.current) return;
+    isUserScrollingRef.current = true;
     if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-    scrollTimerRef.current = setTimeout(() => {
-      const el = listRef.current;
-      if (!el) return;
-      const idx = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ITEM_H)));
-      if (items[idx] !== selected) {
-        onSelect(items[idx]);
-      }
-    }, 60);
+    scrollTimerRef.current = setTimeout(settleScroll, 140);
   };
 
   return (
-    <div className="wheel-col" role="listbox" aria-label={label} ref={listRef} onScroll={handleScroll}>
+    <div
+      className="wheel-col"
+      role="listbox"
+      aria-label={label}
+      ref={listRef}
+      onScroll={handleScroll}
+    >
       <div className="wheel-spacer" aria-hidden="true" />
-      {items.map((item, idx) => {
-        const isActive = item === selected;
+      {loopedItems.map((entry, virtualIdx) => {
+        const isMiddle = entry.copy === 1;
+        const isActive = isMiddle && entry.value === selected;
         return (
           <button
-            key={item}
+            key={entry.key}
             type="button"
-            role="option"
-            aria-selected={isActive}
+            role={isMiddle ? 'option' : undefined}
+            aria-selected={isMiddle ? isActive : undefined}
+            aria-hidden={isMiddle ? undefined : true}
+            tabIndex={isMiddle ? 0 : -1}
             className={`wheel-item ${isActive ? 'is-active' : ''}`}
             onClick={() => {
-              lockProgrammatic(420);
-              onSelect(item);
-              listRef.current?.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: 'smooth' });
+              const targetIdx = len + items.indexOf(entry.value);
+              const dist = Math.abs(virtualIdx - targetIdx);
+              lastReportedRef.current = entry.value;
+              isUserScrollingRef.current = false;
+              lockProgrammatic(dist > 0 ? 180 : 420);
+              onSelect(entry.value);
+              const el = listRef.current;
+              if (!el) return;
+              if (dist > 0) {
+                el.scrollTo({ top: virtualIdx * WHEEL_ITEM_H, behavior: 'smooth' });
+                setTimeout(() => {
+                  if (listRef.current) {
+                    lockProgrammatic(120);
+                    listRef.current.scrollTop = targetIdx * WHEEL_ITEM_H;
+                  }
+                }, 260);
+              } else {
+                el.scrollTo({ top: targetIdx * WHEEL_ITEM_H, behavior: 'smooth' });
+              }
             }}
           >
-            {pad2(item)}
+            {pad2(entry.value)}
           </button>
         );
       })}

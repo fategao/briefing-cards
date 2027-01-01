@@ -187,9 +187,18 @@ async function main() {
     assert(await page.isVisible('.rem-studio'), 'custom wheel studio did not expand');
     assert((await page.locator('.rem-day-cell').count()) === 7, 'expected 7 day cells in custom date strip');
     await page.click('.rem-day-cell:nth-child(2)');
-    await page.click('.wheel-col[aria-label="小时"] .wheel-item:has-text("20")');
-    await page.click('.wheel-col[aria-label="分钟"] .wheel-item:has-text("00")');
-    await page.waitForTimeout(260);
+    await page.click('.wheel-col[aria-label="小时"] .wheel-item[role="option"]:has-text("20")');
+    await page.click('.wheel-col[aria-label="分钟"] .wheel-item[role="option"]:has-text("00")');
+    await page.waitForTimeout(300);
+    // Verify wheel supports scrolling BOTH up and down from 00 (minute column is looped)
+    const minScrollTop = await page.evaluate(() => {
+      const el = document.querySelector('.wheel-col[aria-label="分钟"]');
+      return el ? { top: el.scrollTop, max: el.scrollHeight - el.clientHeight } : null;
+    });
+    assert(
+      minScrollTop && minScrollTop.top > 100 && minScrollTop.top < minScrollTop.max - 100,
+      `expected looped minute wheel centered for bidirectional scroll, got ${JSON.stringify(minScrollTop)}`,
+    );
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'smoke_editor_wheel.png') });
     }
