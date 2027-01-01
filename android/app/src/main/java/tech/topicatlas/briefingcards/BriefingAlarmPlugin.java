@@ -2,8 +2,13 @@ package tech.topicatlas.briefingcards;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -13,12 +18,19 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 @CapacitorPlugin(
@@ -29,6 +41,8 @@ import org.json.JSONObject;
 )
 public class BriefingAlarmPlugin extends Plugin {
 
+    private final ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
+
     private boolean isNotificationGranted() {
         Context ctx = getContext();
         if (ctx == null) return false;
@@ -38,6 +52,116 @@ public class BriefingAlarmPlugin extends Plugin {
             }
         }
         return NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+    }
+
+    @PluginMethod
+    public void getAppVersion(PluginCall call) {
+        Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Context unavailable");
+            return;
+        }
+        try {
+            PackageInfo info = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            long versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? info.getLongVersionCode()
+                : info.versionCode;
+            JSObject ret = new JSObject();
+            ret.put("versionCode", versionCode);
+            ret.put("versionName", info.versionName == null ? "1.0" : info.versionName);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to read app version: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void downloadAndInstallApk(PluginCall call) {
+        final Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Context unavailable");
+            return;
+        }
+        final String downloadUrl = call.getString("url", "");
+        if (downloadUrl == null || !downloadUrl.startsWith("https://")) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("error", "无效的更新包地址");
+            call.resolve(ret);
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            && !ctx.getPackageManager().canRequestPackageInstalls()) {
+            Intent settingsIntent = new Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + ctx.getPackageName())
+            );
+            settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(settingsIntent);
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("needsInstallPermission", true);
+            ret.put("error", "请先开启「允许安装未知应用」，返回后再点一次立即更新");
+            call.resolve(ret);
+            return;
+        }
+
+        downloadExecutor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                File outFile = new File(ctx.getCacheDir(), "briefing-cards-update.apk");
+                if (outFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    outFile.delete();
+                }
+
+                URL url = new URL(downloadUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(15_000);
+                conn.setReadTimeout(60_000);
+                conn.setRequestProperty("User-Agent", "briefing-cards-app/1.3");
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    JSObject ret = new JSObject();
+                    ret.put("ok", false);
+                    ret.put("error", "下载更新包失败（HTTP " + code + "）");
+                    call.resolve(ret);
+                    return;
+                }
+
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[16 * 1024];
+                    int len;
+                    while ((len = in.read(buf)) != -1) {
+                        out.write(buf, 0, len);
+                    }
+                    out.flush();
+                }
+
+                Uri apkUri = FileProvider.getUriForFile(
+                    ctx,
+                    ctx.getPackageName() + ".fileprovider",
+                    outFile
+                );
+                Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(installIntent);
+
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("ok", false);
+                ret.put("error", "更新失败：" + e.getMessage());
+                call.resolve(ret);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
     }
 
     @PluginMethod
@@ -145,7 +269,7 @@ public class BriefingAlarmPlugin extends Plugin {
             BriefingAlarmStore.TEST_ALARM_ID,
             "test",
             "近期待办 · 提醒测试",
-            "准点触发 + 清脆提示音 + 锁屏完整详情正常！",
+            "准点触发 + 清脆提示音 + 息屏亮屏 + 锁屏完整详情正常！",
             System.currentTimeMillis() + 3_000L
         );
         BriefingAlarmStore.scheduleAlarmClock(ctx, testItem);

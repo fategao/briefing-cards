@@ -161,6 +161,41 @@ export default {
       });
     }
 
+    if (request.method === 'GET' && pathname === '/apk/version') {
+      const ghRes = await fetch(
+        'https://github.com/fategao/briefing-cards/releases/download/apk-latest/app-version.json',
+        { headers: { 'User-Agent': 'briefing-cards-worker/1.0' } },
+      );
+      if (!ghRes.ok) {
+        return jsonResponse(request, { ok: false, error: `Upstream HTTP ${ghRes.status}` }, 502);
+      }
+      const meta = await ghRes.json();
+      return jsonResponse(request, {
+        ok: true,
+        versionCode: Number(meta.versionCode) || 0,
+        versionName: String(meta.versionName || ''),
+        updatedAt: String(meta.updatedAt || ''),
+        downloadUrl: `${url.origin}/apk/latest.apk`,
+      });
+    }
+
+    if (request.method === 'GET' && pathname === '/apk/latest.apk') {
+      const ghRes = await fetch(
+        'https://github.com/fategao/briefing-cards/releases/download/apk-latest/briefing-cards-latest.apk',
+        { headers: { 'User-Agent': 'briefing-cards-worker/1.0' } },
+      );
+      if (!ghRes.ok || !ghRes.body) {
+        return jsonResponse(request, { ok: false, error: `Upstream HTTP ${ghRes.status}` }, 502);
+      }
+      const headers = new Headers(corsHeaders(request));
+      headers.set('Content-Type', 'application/vnd.android.application.package-archive');
+      headers.set('Content-Disposition', 'attachment; filename="briefing-cards-latest.apk"');
+      headers.set('Cache-Control', 'no-store');
+      const len = ghRes.headers.get('content-length');
+      if (len) headers.set('Content-Length', len);
+      return new Response(ghRes.body, { status: 200, headers });
+    }
+
     if (!isAuthorized(request, env)) {
       return jsonResponse(request, { ok: false, error: 'Unauthorized' }, 401);
     }

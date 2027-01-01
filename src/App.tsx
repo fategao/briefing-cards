@@ -30,11 +30,14 @@ import {
   sortQuickNotes,
 } from './lib/notes';
 import {
+  checkNativeApkUpdate,
+  downloadAndInstallNativeApk,
   getNativeAlarmPermissionGranted,
   isNativeApp,
   requestNativeAlarmPermission,
   sendTestNativeAlarm,
   syncNativeAlarms,
+  type NativeApkUpdateInfo,
 } from './lib/nativeAlarms';
 import {
   getExistingPushSubscription,
@@ -189,6 +192,8 @@ export function App() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
   const [nativeAlarmCount, setNativeAlarmCount] = useState<number>(0);
+  const [apkUpdate, setApkUpdate] = useState<NativeApkUpdateInfo | null>(null);
+  const [apkUpdating, setApkUpdating] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -249,6 +254,13 @@ export function App() {
       setPushSubscribed(Boolean(sub));
     });
   }, [demo, nativeApp]);
+
+  useEffect(() => {
+    if (demo || !nativeApp) return;
+    void checkNativeApkUpdate(pushConfig?.worker_url).then((info) => {
+      if (info) setApkUpdate(info);
+    });
+  }, [demo, nativeApp, pushConfig?.worker_url]);
 
   useEffect(() => {
     if (demo || !nativeApp) return;
@@ -777,6 +789,36 @@ export function App() {
           <button type="button" onClick={() => void refreshFromRemote()}>
             重试
           </button>
+        </div>
+      )}
+
+      {apkUpdate && (
+        <div className="push-bar-wrap">
+          <div className="push-bar">
+            <div className="push-bar-info">
+              <span className="push-dot is-on" aria-hidden="true" />
+              <span className="push-bar-text">发现新版本 v{apkUpdate.versionName}，点此直接更新</span>
+            </div>
+            <button
+              type="button"
+              className="push-bar-btn"
+              disabled={apkUpdating}
+              onClick={async () => {
+                if (apkUpdating) return;
+                setApkUpdating(true);
+                try {
+                  const res = await downloadAndInstallNativeApk(apkUpdate.downloadUrl);
+                  if (!res.ok && res.error) {
+                    showToast({ kind: 'info', message: res.error });
+                  }
+                } finally {
+                  setApkUpdating(false);
+                }
+              }}
+            >
+              {apkUpdating ? '下载中…' : '立即更新'}
+            </button>
+          </div>
         </div>
       )}
 

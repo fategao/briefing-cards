@@ -7,6 +7,12 @@ export const ALARM_CHANNEL_ID = 'briefing-alarms-v1';
 const TEST_ALARM_ID = 2_147_483_001;
 
 interface BriefingAlarmNativePlugin {
+  getAppVersion(): Promise<{ versionCode: number; versionName: string }>;
+  downloadAndInstallApk(options: { url: string }): Promise<{
+    ok: boolean;
+    needsInstallPermission?: boolean;
+    error?: string;
+  }>;
   checkPermission(): Promise<{ granted: boolean }>;
   requestPermission(): Promise<{ granted: boolean }>;
   syncAlarms(options: {
@@ -14,6 +20,14 @@ interface BriefingAlarmNativePlugin {
   }): Promise<{ count: number }>;
   scheduleTest(): Promise<{ ok: boolean }>;
 }
+
+export interface NativeApkUpdateInfo {
+  versionCode: number;
+  versionName: string;
+  downloadUrl: string;
+}
+
+const DEFAULT_APK_UPDATE_ORIGIN = 'https://push.topicatlas.tech';
 
 const BriefingAlarm = registerPlugin<BriefingAlarmNativePlugin>('BriefingAlarm');
 
@@ -189,6 +203,55 @@ export function syncNativeAlarms(notes: MergedNote[], viewerRole: PersonRole): P
 
   syncChain = syncChain.then(run, run);
   return syncChain;
+}
+
+export async function checkNativeApkUpdate(
+  workerBaseUrl?: string,
+): Promise<NativeApkUpdateInfo | null> {
+  if (!hasCustomAlarmPlugin()) return null;
+  try {
+    const local = await BriefingAlarm.getAppVersion();
+    const base = (workerBaseUrl || DEFAULT_APK_UPDATE_ORIGIN).replace(/\/+$/, '');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    let res: Response;
+    try {
+      res = await fetch(`${base}/apk/version`, { signal: controller.signal, cache: 'no-store' });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) return null;
+    const remote = (await res.json()) as {
+      ok?: boolean;
+      versionCode?: number;
+      versionName?: string;
+      downloadUrl?: string;
+    };
+    if (!remote.ok || !remote.versionCode || !remote.downloadUrl) return null;
+    if (remote.versionCode > (local.versionCode || 0)) {
+      return {
+        versionCode: remote.versionCode,
+        versionName: remote.versionName || `v${remote.versionCode}`,
+        downloadUrl: remote.downloadUrl,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadAndInstallNativeApk(
+  downloadUrl: string,
+): Promise<{ ok: boolean; needsInstallPermission?: boolean; error?: string }> {
+  if (!hasCustomAlarmPlugin()) {
+    return { ok: false, error: '当前版本不支持应用内更新，请手动安装最新版 APK' };
+  }
+  try {
+    return await BriefingAlarm.downloadAndInstallApk({ url: downloadUrl });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export async function sendTestNativeAlarm(): Promise<{ ok: boolean; error?: string }> {

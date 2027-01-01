@@ -14,7 +14,7 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -58,6 +58,35 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare rolling release metadata
+        run: |
+          mkdir -p release-out
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-out/briefing-cards-latest.apk
+          VCODE=$(grep -oE 'versionCode[[:space:]]+[0-9]+' android/app/build.gradle | awk '{print $2}')
+          VNAME=$(grep -oE 'versionName[[:space:]]+"[^"]+"' android/app/build.gradle | sed -E 's/.*"([^"]+)"/\1/')
+          UPDATED=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          cat > release-out/app-version.json <<EOF
+          {
+            "versionCode": ${VCODE},
+            "versionName": "${VNAME}",
+            "apkName": "briefing-cards-latest.apk",
+            "updatedAt": "${UPDATED}"
+          }
+          EOF
+          cat release-out/app-version.json
+
+      - name: Publish rolling apk-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release upload apk-latest release-out/briefing-cards-latest.apk release-out/app-version.json --clobber
+          else
+            gh release create apk-latest release-out/briefing-cards-latest.apk release-out/app-version.json \
+              --title "Latest Android APK" \
+              --notes "Auto-built Android APK for in-app self-update."
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
