@@ -2434,120 +2434,43 @@ button.mood-card:active {
 }
 
 /* ==========================================================================
-   Living Wandering Couple Mascot Playground (Today View)
+   Full-Viewport 60fps Free-Roaming Desktop Pet (Today View)
    ========================================================================== */
 
-.mascot-playground {
-  border-radius: 18px;
-  border: 1px solid var(--hairline);
-  background: linear-gradient(180deg, #fffdf9 0%, #f6efe3 100%);
-  box-shadow: var(--shadow-row);
-  padding: 10px 12px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.mascot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
   overflow: hidden;
 }
 
-.mascot-playground.is-xj {
-  border-color: rgba(193, 96, 60, 0.22);
-  background: linear-gradient(180deg, #fffdf9 0%, #fcf2ea 100%);
-}
-
-.mascot-playground.is-xg {
-  border-color: rgba(59, 93, 120, 0.22);
-  background: linear-gradient(180deg, #fffdf9 0%, #edf4fa 100%);
-}
-
-.mascot-bar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.mascot-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.mascot-name {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-.mascot-tap-pill {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--ink-muted);
-  border: 1px solid var(--hairline);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mascot-stats {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-
-.mascot-stats strong {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.mascot-dot-sep {
-  opacity: 0.45;
-}
-
-.mascot-stage {
-  position: relative;
-  width: 100%;
-  height: 124px;
-  user-select: none;
-  touch-action: none;
-}
-
-.mascot-ground-line {
+.mascot-roamer {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, rgba(179, 170, 154, 0.45) 18%, rgba(179, 170, 154, 0.45) 82%, transparent 100%);
-}
-
-.mascot-actor {
-  position: absolute;
-  bottom: 6px;
-  transition: left 140ms linear, transform 160ms var(--ease-spring);
-  will-change: left, transform;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
 }
 
 .mascot-actor-btn {
-  position: relative;
+  position: absolute;
+  left: -39px;
+  top: -78px;
+  width: 78px;
+  height: 78px;
   border: none;
   background: transparent;
   padding: 0;
-  width: 86px;
-  height: 86px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   cursor: grab;
+  pointer-events: auto;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .mascot-actor-btn:active {
@@ -2556,88 +2479,40 @@ button.mood-card:active {
 
 .mascot-shadow {
   position: absolute;
-  bottom: 2px;
-  width: 44px;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(30, 28, 23, 0.11);
-  transition: transform 180ms ease;
+  background: rgba(30, 28, 23, 0.14);
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 .mascot-img {
   position: relative;
   z-index: 1;
-  width: 86px;
-  height: 86px;
+  width: 78px;
+  height: 78px;
   object-fit: contain;
   transform-origin: center bottom;
   user-select: none;
   pointer-events: none;
-}
-
-.mascot-img.is-flip {
-  transform: scaleX(-1);
-}
-
-.mascot-img.is-pose-idle:not(.is-flip),
-.mascot-img.is-pose-sleepy:not(.is-flip),
-.mascot-img.is-pose-sleep_deep:not(.is-flip) {
-  animation: mascotIdleBob 2.6s ease-in-out infinite;
-}
-
-.mascot-img.is-pose-idle.is-flip,
-.mascot-img.is-pose-sleepy.is-flip,
-.mascot-img.is-pose-sleep_deep.is-flip {
-  animation: mascotIdleBobFlip 2.6s ease-in-out infinite;
-}
-
-.mascot-img.is-pose-walk1:not(.is-flip),
-.mascot-img.is-pose-walk2:not(.is-flip) {
-  animation: mascotWalkBounce 280ms ease-in-out infinite;
-}
-
-.mascot-img.is-pose-walk1.is-flip,
-.mascot-img.is-pose-walk2.is-flip {
-  animation: mascotWalkBounceFlip 280ms ease-in-out infinite;
-}
-
-.mascot-img.is-pose-run:not(.is-flip) {
-  animation: mascotRunBounce 200ms ease-in-out infinite;
-}
-
-.mascot-img.is-pose-run.is-flip {
-  animation: mascotRunBounceFlip 200ms ease-in-out infinite;
-}
-
-.mascot-img.is-pose-dangle {
-  animation: mascotDangleSwing 600ms ease-in-out infinite;
-  transform-origin: center top;
-}
-
-.mascot-img.is-anim-bonk {
-  animation: mascotBonkSquash 420ms var(--ease-spring);
-}
-
-.mascot-img.is-anim-pet {
-  animation: mascotPetSway 640ms ease-in-out infinite;
-}
-
-.mascot-img.is-anim-drop {
-  animation: mascotDropLand 380ms var(--ease-spring);
+  will-change: transform;
+  filter: drop-shadow(0 2px 5px rgba(30, 28, 23, 0.1));
 }
 
 .mascot-speech-bubble {
   position: absolute;
-  bottom: 90px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 196px;
+  left: 0;
+  top: 0;
+  max-width: 240px;
   padding: 4px 10px;
   border-radius: 12px;
-  background: var(--surface-pure);
+  background: rgba(255, 253, 249, 0.96);
   border: 1px solid var(--hairline-strong);
-  box-shadow: 0 3px 10px rgba(30, 28, 23, 0.08);
+  box-shadow: 0 4px 14px rgba(30, 28, 23, 0.12);
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ink);
@@ -2645,79 +2520,27 @@ button.mood-card:active {
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
+  will-change: transform;
   z-index: 3;
 }
 
 .mascot-pop {
   position: absolute;
-  bottom: 66px;
-  left: 86%;
+  left: 26px;
+  top: -78px;
   transform: translateX(-50%);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 800;
   color: var(--risk-deep);
   white-space: nowrap;
   pointer-events: none;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.95);
   animation: mascotPopFloat 680ms ease-out forwards;
   z-index: 4;
 }
 
 .mascot-pop.is-pet {
   color: #c2516b;
-}
-
-@keyframes mascotIdleBob {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-3px) scaleY(1.03); }
-}
-
-@keyframes mascotIdleBobFlip {
-  0%, 100% { transform: scaleX(-1) translateY(0) scaleY(1); }
-  50% { transform: scaleX(-1) translateY(-3px) scaleY(1.03); }
-}
-
-@keyframes mascotWalkBounce {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-4px) rotate(2deg); }
-}
-
-@keyframes mascotWalkBounceFlip {
-  0%, 100% { transform: scaleX(-1) translateY(0) rotate(0deg); }
-  50% { transform: scaleX(-1) translateY(-4px) rotate(2deg); }
-}
-
-@keyframes mascotRunBounce {
-  0%, 100% { transform: translateY(0) rotate(4deg); }
-  50% { transform: translateY(-6px) rotate(-2deg); }
-}
-
-@keyframes mascotRunBounceFlip {
-  0%, 100% { transform: scaleX(-1) translateY(0) rotate(4deg); }
-  50% { transform: scaleX(-1) translateY(-6px) rotate(-2deg); }
-}
-
-@keyframes mascotDangleSwing {
-  0%, 100% { transform: rotate(-6deg); }
-  50% { transform: rotate(6deg); }
-}
-
-@keyframes mascotPetSway {
-  0%, 100% { transform: rotate(-2deg) scale(1.02); }
-  50% { transform: rotate(2deg) scale(1.04); }
-}
-
-@keyframes mascotDropLand {
-  0% { transform: translateY(-10px) scale(0.94, 1.08); }
-  55% { transform: translateY(2px) scale(1.14, 0.82); }
-  100% { transform: translateY(0) scale(1, 1); }
-}
-
-@keyframes mascotBonkSquash {
-  0% { transform: scale(1, 1); }
-  25% { transform: scale(1.22, 0.72) rotate(-6deg); }
-  55% { transform: scale(0.92, 1.12) rotate(4deg); }
-  100% { transform: scale(1, 1) rotate(0); }
 }
 
 @keyframes mascotPopFloat {

@@ -977,18 +977,6 @@ export function App() {
   );
 
   const otherRole: PersonRole = viewerRole === 'me' ? 'partner' : 'me';
-  const todayMoodAndMascot = (
-    <>
-      {moodBar}
-      <CoupleMascot
-        viewerRole={viewerRole}
-        bonks={coupleBonks}
-        partnerStatus={coupleStatuses[otherRole]}
-        todayAllClear={todayCount === 0}
-        onBonk={handleBonkPartner}
-      />
-    </>
-  );
 
   const indicatorStyle = {
     '--indicator-x': `${indicator.x}px`,
@@ -1225,7 +1213,7 @@ export function App() {
             />
           ) : space === 'today' ? (
             <TodayView
-              moodBar={todayMoodAndMascot}
+              moodBar={moodBar}
               dueCards={todayCards}
               dueNotes={todayNotes}
               viewerRole={viewerRole}
@@ -1295,6 +1283,16 @@ export function App() {
         >
           <PlusIcon />
         </button>
+      )}
+
+      {space === 'today' && (
+        <CoupleMascot
+          viewerRole={viewerRole}
+          bonks={coupleBonks}
+          partnerStatus={coupleStatuses[otherRole]}
+          todayAllClear={todayCount === 0}
+          onBonk={handleBonkPartner}
+        />
       )}
 
       {toast && (
