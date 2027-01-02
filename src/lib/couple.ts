@@ -15,13 +15,25 @@ export interface MoodPreset {
 }
 
 export const MOOD_PRESETS: MoodPreset[] = [
-  { code: 'class', label: '上课中' },
-  { code: 'thesis', label: '写毕设' },
+  { code: 'work', label: '上班中' },
+  { code: 'meeting', label: '开会中' },
   { code: 'busy', label: '忙一会儿' },
+  { code: 'offwork', label: '刚下班' },
   { code: 'eat', label: '吃饭啦' },
+  { code: 'milktea', label: '喝奶茶' },
+  { code: 'wash', label: '洗漱中' },
+  { code: 'commute', label: '在路上' },
   { code: 'sleepy', label: '犯困了' },
+  { code: 'nap', label: '睡午觉' },
+  { code: 'game', label: '打游戏' },
+  { code: 'video', label: '刷视频' },
   { code: 'walk', label: '散步中' },
+  { code: 'parcel', label: '取快递' },
+  { code: 'workout', label: '运动中' },
+  { code: 'sun', label: '晒太阳' },
   { code: 'hug', label: '想抱抱' },
+  { code: 'miss', label: '想你啦' },
+  { code: 'happy', label: '心情好' },
   { code: 'free', label: '空闲中' },
 ];
 
