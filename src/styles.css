@@ -2432,3 +2432,171 @@ button.mood-card:active {
   color: #1d4b3c;
   border: 1px solid #c1dfd1;
 }
+
+/* ==========================================================================
+   Persistent Couple Mascot ("痛击小姜 / 痛击小高")
+   ========================================================================== */
+
+.mascot-banner {
+  border-radius: 16px;
+  border: 1px solid var(--hairline);
+  background: linear-gradient(135deg, #fffdf9 0%, #f8f3ea 100%);
+  box-shadow: var(--shadow-row);
+  overflow: visible;
+}
+
+.mascot-banner.is-xj {
+  border-color: rgba(193, 96, 60, 0.22);
+  background: linear-gradient(135deg, #fffdf9 0%, #fdf4ee 100%);
+}
+
+.mascot-banner.is-xg {
+  border-color: rgba(59, 93, 120, 0.22);
+  background: linear-gradient(135deg, #fffdf9 0%, #eef4f9 100%);
+}
+
+.mascot-hit-area {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 6px 14px 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mascot-avatar-wrap {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.mascot-img {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  transform-origin: center bottom;
+  user-select: none;
+  pointer-events: none;
+}
+
+.mascot-img.is-pose-idle {
+  animation: mascotIdleBob 2.6s ease-in-out infinite;
+}
+
+.mascot-img.is-pose-sleepy {
+  animation: mascotIdleBob 3.4s ease-in-out infinite;
+}
+
+.mascot-img.is-pose-smug {
+  animation: mascotSmugWiggle 1.8s ease-in-out infinite;
+}
+
+.mascot-img.is-bonking {
+  animation: mascotBonkSquash 420ms var(--ease-spring);
+}
+
+.mascot-pop {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--risk-deep);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  animation: mascotPopFloat 640ms ease-out forwards;
+}
+
+.mascot-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mascot-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mascot-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mascot-tap-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--risk-soft);
+  color: var(--risk-ink);
+  border: 1px solid var(--risk-border);
+}
+
+.mascot-banner.is-xg .mascot-tap-pill {
+  background: var(--slate-soft);
+  color: var(--slate-ink);
+  border-color: var(--slate-border);
+}
+
+.mascot-speech {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mascot-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mascot-stats strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.mascot-dot-sep {
+  opacity: 0.5;
+}
+
+@keyframes mascotIdleBob {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-3px) scaleY(1.03); }
+}
+
+@keyframes mascotSmugWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+}
+
+@keyframes mascotBonkSquash {
+  0% { transform: scale(1, 1); }
+  25% { transform: scale(1.2, 0.74) rotate(-6deg); }
+  55% { transform: scale(0.92, 1.12) rotate(4deg); }
+  100% { transform: scale(1, 1) rotate(0deg); }
+}
+
+@keyframes mascotPopFloat {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
+  100% { opacity: 0; transform: translate(-50%, -22px) scale(1.18); }
+}

@@ -124,9 +124,17 @@ export interface MergedWish extends WishItem {
   pending_sync: boolean;
 }
 
+export interface BonkStats {
+  date: string;       // "YYYY-MM-DD" in Asia/Shanghai
+  to_partner: number; // how many times 'me' bonked 'partner' today
+  to_me: number;      // how many times 'partner' bonked 'me' today
+  updated_at: string;
+}
+
 export interface CoupleDocument {
   schema_version: number;
   updated_at: string;
   statuses: Partial<Record<PersonRole, MoodStatus>>;
   wishes: WishItem[];
+  bonks?: BonkStats;
 }

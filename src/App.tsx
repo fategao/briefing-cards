@@ -17,6 +17,7 @@ import {
   TodayIcon,
   WishIcon,
 } from './components/Icons';
+import { CoupleMascot } from './components/CoupleMascot';
 import { MoodStrip } from './components/MoodStrip';
 import { NoteEditorModal } from './components/NoteEditorModal';
 import { NotesView } from './components/NotesView';
@@ -32,6 +33,7 @@ import {
   emptyCouplePending,
   isCardDueTodayOrOverdue,
   isNoteDueTodayOrOverdue,
+  mergeBonks,
   mergeStatuses,
   mergeWishes,
   sortWishes,
@@ -267,6 +269,10 @@ export function App() {
 
   const coupleStatuses = useMemo(
     () => mergeStatuses(coupleDoc, pendingCouple),
+    [coupleDoc, pendingCouple],
+  );
+  const coupleBonks = useMemo(
+    () => mergeBonks(coupleDoc, pendingCouple),
     [coupleDoc, pendingCouple],
   );
   const allWishes = useMemo(
@@ -724,6 +730,22 @@ export function App() {
     [coupleQueue, demo, showToast, viewerRole],
   );
 
+  const handleBonkPartner = useCallback(() => {
+    const today = getShanghaiTodayYmd();
+    const cur = mergeBonks(coupleDoc, pendingCouple, today);
+    const next = {
+      date: today,
+      to_partner: viewerRole === 'me' ? cur.to_partner + 1 : cur.to_partner,
+      to_me: viewerRole === 'partner' ? cur.to_me + 1 : cur.to_me,
+      updated_at: new Date().toISOString(),
+    };
+    if (demo) {
+      setPendingCouple((prev) => ({ ...prev, bonks: next }));
+    } else if (coupleQueue) {
+      coupleQueue.recordBonk(next);
+    }
+  }, [coupleDoc, coupleQueue, demo, pendingCouple, viewerRole]);
+
   const handleSaveWish = useCallback(
     (draft: { title: string; category: WishCategory; note: string }) => {
       const nowIso = new Date().toISOString();
@@ -947,11 +969,18 @@ export function App() {
           : '随记';
 
   const moodBar = (
-    <MoodStrip
-      viewerRole={viewerRole}
-      statuses={coupleStatuses}
-      onUpdateMyStatus={handleUpdateMyStatus}
-    />
+    <>
+      <MoodStrip
+        viewerRole={viewerRole}
+        statuses={coupleStatuses}
+        onUpdateMyStatus={handleUpdateMyStatus}
+      />
+      <CoupleMascot
+        viewerRole={viewerRole}
+        bonks={coupleBonks}
+        onBonk={handleBonkPartner}
+      />
+    </>
   );
 
   const indicatorStyle = {

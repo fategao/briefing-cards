@@ -1,4 +1,5 @@
 import type {
+  BonkStats,
   CoupleDocument,
   MergedCard,
   MergedNote,
@@ -8,6 +9,7 @@ import type {
   WishCategory,
   WishItem,
 } from '../types';
+import { getShanghaiTodayYmd } from './reminders';
 
 export interface MoodPreset {
   code: string;
@@ -101,14 +103,46 @@ export function pruneWishTombstones(
 export interface CouplePendingPatch {
   statuses: Partial<Record<PersonRole, MoodStatus>>;
   wishes: Record<string, WishItem>;
+  bonks?: BonkStats | null;
 }
 
 export function emptyCouplePending(): CouplePendingPatch {
-  return { statuses: {}, wishes: {} };
+  return { statuses: {}, wishes: {}, bonks: null };
 }
 
 export function countCouplePending(pending: CouplePendingPatch): number {
-  return Object.keys(pending.statuses).length + Object.keys(pending.wishes).length;
+  return (
+    Object.keys(pending.statuses).length +
+    Object.keys(pending.wishes).length +
+    (pending.bonks ? 1 : 0)
+  );
+}
+
+export function normalizeBonks(bonks?: BonkStats | null, today: string = getShanghaiTodayYmd()): BonkStats {
+  if (!bonks || bonks.date !== today) {
+    return { date: today, to_partner: 0, to_me: 0, updated_at: '' };
+  }
+  return {
+    date: today,
+    to_partner: Math.max(0, Math.floor(bonks.to_partner || 0)),
+    to_me: Math.max(0, Math.floor(bonks.to_me || 0)),
+    updated_at: bonks.updated_at || '',
+  };
+}
+
+export function mergeBonks(
+  remoteDoc: CoupleDocument | null,
+  pending: CouplePendingPatch,
+  today: string = getShanghaiTodayYmd(),
+): BonkStats {
+  const r = normalizeBonks(remoteDoc?.bonks, today);
+  const l = normalizeBonks(pending.bonks, today);
+  return {
+    date: today,
+    to_partner: Math.max(r.to_partner, l.to_partner),
+    to_me: Math.max(r.to_me, l.to_me),
+    updated_at: parseUtcMs(l.updated_at) >= parseUtcMs(r.updated_at) ? l.updated_at : r.updated_at,
+  };
 }
 
 export function mergeStatuses(
@@ -186,6 +220,7 @@ export class CoupleSyncQueue {
     this.pending = {
       statuses: { ...(options.initialPending?.statuses ?? {}) },
       wishes: { ...(options.initialPending?.wishes ?? {}) },
+      bonks: options.initialPending?.bonks ? { ...options.initialPending.bonks } : null,
     };
     this.readRemote = options.readRemote;
     this.writeRemote = options.writeRemote;
@@ -198,6 +233,7 @@ export class CoupleSyncQueue {
     return {
       statuses: { ...this.pending.statuses },
       wishes: { ...this.pending.wishes },
+      bonks: this.pending.bonks ? { ...this.pending.bonks } : null,
     };
   }
 
@@ -213,6 +249,12 @@ export class CoupleSyncQueue {
 
   upsertWish(wish: WishItem): void {
     this.pending.wishes[wish.id] = wish;
+    this.onPendingChange?.(this.getPending());
+    this.scheduleFlush();
+  }
+
+  recordBonk(next: BonkStats): void {
+    this.pending.bonks = next;
     this.onPendingChange?.(this.getPending());
     this.scheduleFlush();
   }
@@ -265,6 +307,9 @@ export class CoupleSyncQueue {
           delete this.pending.wishes[id];
         }
       }
+      if (batch.bonks && this.pending.bonks && this.pending.bonks.updated_at === batch.bonks.updated_at) {
+        this.pending.bonks = null;
+      }
       this.onPendingChange?.(this.getPending());
       this.onSyncSuccess?.(mergedDoc);
     }
@@ -302,11 +347,15 @@ export class CoupleSyncQueue {
           }
         }
 
+        const today = getShanghaiTodayYmd();
+        const mergedBonks = mergeBonks(remote, batch, today);
+
         const nextDoc: CoupleDocument = {
           schema_version: 1,
           updated_at: new Date().toISOString(),
           statuses: nextStatuses,
           wishes: pruneWishTombstones(Array.from(combinedWishes.values())),
+          bonks: mergedBonks,
         };
         const nextSha = await this.writeRemote(nextDoc, sha);
         this.cachedRemote = { data: nextDoc, sha: nextSha || null };
