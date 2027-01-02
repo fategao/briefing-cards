@@ -2434,127 +2434,60 @@ button.mood-card:active {
 }
 
 /* ==========================================================================
-   Persistent Couple Mascot ("痛击小姜 / 痛击小高")
+   Living Wandering Couple Mascot Playground (Today View)
    ========================================================================== */
 
-.mascot-banner {
-  border-radius: 16px;
+.mascot-playground {
+  border-radius: 18px;
   border: 1px solid var(--hairline);
-  background: linear-gradient(135deg, #fffdf9 0%, #f8f3ea 100%);
+  background: linear-gradient(180deg, #fffdf9 0%, #f6efe3 100%);
   box-shadow: var(--shadow-row);
-  overflow: visible;
-}
-
-.mascot-banner.is-xj {
-  border-color: rgba(193, 96, 60, 0.22);
-  background: linear-gradient(135deg, #fffdf9 0%, #fdf4ee 100%);
-}
-
-.mascot-banner.is-xg {
-  border-color: rgba(59, 93, 120, 0.22);
-  background: linear-gradient(135deg, #fffdf9 0%, #eef4f9 100%);
-}
-
-.mascot-hit-area {
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 6px 14px 6px 10px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mascot-avatar-wrap {
-  position: relative;
-  width: 76px;
-  height: 76px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.mascot-img {
-  width: 76px;
-  height: 76px;
-  object-fit: contain;
-  transform-origin: center bottom;
-  user-select: none;
-  pointer-events: none;
-}
-
-.mascot-img.is-pose-idle {
-  animation: mascotIdleBob 2.6s ease-in-out infinite;
-}
-
-.mascot-img.is-pose-sleepy {
-  animation: mascotIdleBob 3.4s ease-in-out infinite;
-}
-
-.mascot-img.is-pose-smug {
-  animation: mascotSmugWiggle 1.8s ease-in-out infinite;
-}
-
-.mascot-img.is-bonking {
-  animation: mascotBonkSquash 420ms var(--ease-spring);
-}
-
-.mascot-pop {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--risk-deep);
-  white-space: nowrap;
-  pointer-events: none;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
-  animation: mascotPopFloat 640ms ease-out forwards;
-}
-
-.mascot-info {
-  flex: 1;
-  min-width: 0;
+  padding: 10px 12px 6px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.mascot-playground.is-xj {
+  border-color: rgba(193, 96, 60, 0.22);
+  background: linear-gradient(180deg, #fffdf9 0%, #fcf2ea 100%);
+}
+
+.mascot-playground.is-xg {
+  border-color: rgba(59, 93, 120, 0.22);
+  background: linear-gradient(180deg, #fffdf9 0%, #edf4fa 100%);
+}
+
+.mascot-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .mascot-title-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .mascot-name {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .mascot-tap-pill {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: var(--radius-pill);
-  background: var(--risk-soft);
-  color: var(--risk-ink);
-  border: 1px solid var(--risk-border);
-}
-
-.mascot-banner.is-xg .mascot-tap-pill {
-  background: var(--slate-soft);
-  color: var(--slate-ink);
-  border-color: var(--slate-border);
-}
-
-.mascot-speech {
-  font-size: 12.5px;
-  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-muted);
+  border: 1px solid var(--hairline);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2563,10 +2496,11 @@ button.mood-card:active {
 .mascot-stats {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: 11px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .mascot-stats strong {
@@ -2575,7 +2509,162 @@ button.mood-card:active {
 }
 
 .mascot-dot-sep {
-  opacity: 0.5;
+  opacity: 0.45;
+}
+
+.mascot-stage {
+  position: relative;
+  width: 100%;
+  height: 124px;
+  user-select: none;
+  touch-action: none;
+}
+
+.mascot-ground-line {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(179, 170, 154, 0.45) 18%, rgba(179, 170, 154, 0.45) 82%, transparent 100%);
+}
+
+.mascot-actor {
+  position: absolute;
+  bottom: 6px;
+  transition: left 140ms linear, transform 160ms var(--ease-spring);
+  will-change: left, transform;
+}
+
+.mascot-actor-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: 86px;
+  height: 86px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.mascot-actor-btn:active {
+  cursor: grabbing;
+}
+
+.mascot-shadow {
+  position: absolute;
+  bottom: 2px;
+  width: 44px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(30, 28, 23, 0.11);
+  transition: transform 180ms ease;
+  pointer-events: none;
+}
+
+.mascot-img {
+  position: relative;
+  z-index: 1;
+  width: 86px;
+  height: 86px;
+  object-fit: contain;
+  transform-origin: center bottom;
+  user-select: none;
+  pointer-events: none;
+}
+
+.mascot-img.is-flip {
+  transform: scaleX(-1);
+}
+
+.mascot-img.is-pose-idle:not(.is-flip),
+.mascot-img.is-pose-sleepy:not(.is-flip),
+.mascot-img.is-pose-sleep_deep:not(.is-flip) {
+  animation: mascotIdleBob 2.6s ease-in-out infinite;
+}
+
+.mascot-img.is-pose-idle.is-flip,
+.mascot-img.is-pose-sleepy.is-flip,
+.mascot-img.is-pose-sleep_deep.is-flip {
+  animation: mascotIdleBobFlip 2.6s ease-in-out infinite;
+}
+
+.mascot-img.is-pose-walk1:not(.is-flip),
+.mascot-img.is-pose-walk2:not(.is-flip) {
+  animation: mascotWalkBounce 280ms ease-in-out infinite;
+}
+
+.mascot-img.is-pose-walk1.is-flip,
+.mascot-img.is-pose-walk2.is-flip {
+  animation: mascotWalkBounceFlip 280ms ease-in-out infinite;
+}
+
+.mascot-img.is-pose-run:not(.is-flip) {
+  animation: mascotRunBounce 200ms ease-in-out infinite;
+}
+
+.mascot-img.is-pose-run.is-flip {
+  animation: mascotRunBounceFlip 200ms ease-in-out infinite;
+}
+
+.mascot-img.is-pose-dangle {
+  animation: mascotDangleSwing 600ms ease-in-out infinite;
+  transform-origin: center top;
+}
+
+.mascot-img.is-anim-bonk {
+  animation: mascotBonkSquash 420ms var(--ease-spring);
+}
+
+.mascot-img.is-anim-pet {
+  animation: mascotPetSway 640ms ease-in-out infinite;
+}
+
+.mascot-img.is-anim-drop {
+  animation: mascotDropLand 380ms var(--ease-spring);
+}
+
+.mascot-speech-bubble {
+  position: absolute;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 196px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--surface-pure);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 3px 10px rgba(30, 28, 23, 0.08);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.mascot-pop {
+  position: absolute;
+  bottom: 66px;
+  left: 86%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--risk-deep);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.92);
+  animation: mascotPopFloat 680ms ease-out forwards;
+  z-index: 4;
+}
+
+.mascot-pop.is-pet {
+  color: #c2516b;
 }
 
 @keyframes mascotIdleBob {
@@ -2583,20 +2672,55 @@ button.mood-card:active {
   50% { transform: translateY(-3px) scaleY(1.03); }
 }
 
-@keyframes mascotSmugWiggle {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-3deg); }
-  75% { transform: rotate(3deg); }
+@keyframes mascotIdleBobFlip {
+  0%, 100% { transform: scaleX(-1) translateY(0) scaleY(1); }
+  50% { transform: scaleX(-1) translateY(-3px) scaleY(1.03); }
+}
+
+@keyframes mascotWalkBounce {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+
+@keyframes mascotWalkBounceFlip {
+  0%, 100% { transform: scaleX(-1) translateY(0) rotate(0deg); }
+  50% { transform: scaleX(-1) translateY(-4px) rotate(2deg); }
+}
+
+@keyframes mascotRunBounce {
+  0%, 100% { transform: translateY(0) rotate(4deg); }
+  50% { transform: translateY(-6px) rotate(-2deg); }
+}
+
+@keyframes mascotRunBounceFlip {
+  0%, 100% { transform: scaleX(-1) translateY(0) rotate(4deg); }
+  50% { transform: scaleX(-1) translateY(-6px) rotate(-2deg); }
+}
+
+@keyframes mascotDangleSwing {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes mascotPetSway {
+  0%, 100% { transform: rotate(-2deg) scale(1.02); }
+  50% { transform: rotate(2deg) scale(1.04); }
+}
+
+@keyframes mascotDropLand {
+  0% { transform: translateY(-10px) scale(0.94, 1.08); }
+  55% { transform: translateY(2px) scale(1.14, 0.82); }
+  100% { transform: translateY(0) scale(1, 1); }
 }
 
 @keyframes mascotBonkSquash {
   0% { transform: scale(1, 1); }
-  25% { transform: scale(1.2, 0.74) rotate(-6deg); }
+  25% { transform: scale(1.22, 0.72) rotate(-6deg); }
   55% { transform: scale(0.92, 1.12) rotate(4deg); }
-  100% { transform: scale(1, 1) rotate(0deg); }
+  100% { transform: scale(1, 1) rotate(0); }
 }
 
 @keyframes mascotPopFloat {
   0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
-  100% { opacity: 0; transform: translate(-50%, -22px) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(1.2); }
 }

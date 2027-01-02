@@ -969,15 +969,22 @@ export function App() {
           : '随记';
 
   const moodBar = (
+    <MoodStrip
+      viewerRole={viewerRole}
+      statuses={coupleStatuses}
+      onUpdateMyStatus={handleUpdateMyStatus}
+    />
+  );
+
+  const otherRole: PersonRole = viewerRole === 'me' ? 'partner' : 'me';
+  const todayMoodAndMascot = (
     <>
-      <MoodStrip
-        viewerRole={viewerRole}
-        statuses={coupleStatuses}
-        onUpdateMyStatus={handleUpdateMyStatus}
-      />
+      {moodBar}
       <CoupleMascot
         viewerRole={viewerRole}
         bonks={coupleBonks}
+        partnerStatus={coupleStatuses[otherRole]}
+        todayAllClear={todayCount === 0}
         onBonk={handleBonkPartner}
       />
     </>
@@ -1218,7 +1225,7 @@ export function App() {
             />
           ) : space === 'today' ? (
             <TodayView
-              moodBar={moodBar}
+              moodBar={todayMoodAndMascot}
               dueCards={todayCards}
               dueNotes={todayNotes}
               viewerRole={viewerRole}

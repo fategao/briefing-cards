@@ -242,19 +242,20 @@ async function main() {
     await page.click('.sheet-icon-btn[aria-label="关闭"]');
     await page.click('.owner-filter-chip:has-text("全部")');
 
-    // Verify new overdue snooze chips, MoodStrip & CoupleMascot render on 随记
+    // Verify MoodStrip & overdue snooze chips on 随记 (mascot lives only on 今天)
     assert(await page.isVisible('.mood-strip'), 'mood strip not visible on 随记');
-    assert(await page.isVisible('.mascot-banner'), 'couple mascot banner not visible on 随记');
-    await page.click('.mascot-hit-area');
-    await page.waitForTimeout(160);
-    const mascotStats = await page.textContent('.mascot-stats');
-    assert(mascotStats && mascotStats.includes('1'), `expected bonk count incremented to 1, got ${mascotStats}`);
+    assert((await page.locator('.mascot-playground').count()) === 0, 'mascot should not render on 随记');
     assert((await page.locator('.snooze-chip').count()) >= 2, 'expected overdue snooze chips on demo note');
 
-    // Switch to 今天 view
+    // Switch to 今天 view and verify living mascot playground + tap bonk
     await page.click('button[data-nav="today"]');
     await page.waitForTimeout(300);
     assert(await page.isVisible('.mood-strip'), 'mood strip not visible on 今天');
+    assert(await page.isVisible('.mascot-playground'), 'living mascot playground not visible on 今天');
+    await page.click('.mascot-actor-btn');
+    await page.waitForTimeout(180);
+    const mascotStats = await page.textContent('.mascot-stats');
+    assert(mascotStats && mascotStats.includes('1'), `expected bonk count incremented to 1, got ${mascotStats}`);
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'smoke_today.png') });
     }
